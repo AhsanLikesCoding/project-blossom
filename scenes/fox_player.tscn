@@ -1,0 +1,779 @@
+[gd_scene load_steps=26 format=3]
+
+[ext_resource type="Script" path="res://scripts/fox_player.gd" id="1_fox"]
+[ext_resource type="Shader" path="res://shaders/outline.gdshader" id="2_outline"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.38
+height = 1.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_orange"]
+albedo_color = Color(0.92, 0.41, 0.14, 1)
+roughness = 0.86
+
+[sub_resource type="StandardMaterial3D" id="Mat_cream"]
+albedo_color = Color(0.98, 0.94, 0.85, 1)
+roughness = 0.92
+
+[sub_resource type="StandardMaterial3D" id="Mat_dark"]
+albedo_color = Color(0.13, 0.10, 0.11, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="Mat_eye"]
+albedo_color = Color(0.05, 0.05, 0.07, 1)
+roughness = 0.1
+
+[sub_resource type="StandardMaterial3D" id="Mat_shine"]
+albedo_color = Color(1, 1, 1, 1)
+roughness = 0.1
+emission_enabled = true
+emission = Color(1, 1, 1, 1)
+emission_energy_multiplier = 0.6
+
+[sub_resource type="SphereMesh" id="Mesh_torso"]
+radius = 0.35
+height = 0.64
+
+[sub_resource type="SphereMesh" id="Mesh_rump"]
+radius = 0.32
+height = 0.58
+
+[sub_resource type="SphereMesh" id="Mesh_ruff_main"]
+radius = 0.36
+height = 0.58
+
+[sub_resource type="SphereMesh" id="Mesh_ruff_side"]
+radius = 0.24
+height = 0.42
+
+[sub_resource type="SphereMesh" id="Mesh_head"]
+radius = 0.31
+height = 0.54
+
+[sub_resource type="SphereMesh" id="Mesh_cheek"]
+radius = 0.21
+height = 0.32
+
+[sub_resource type="SphereMesh" id="Mesh_snout"]
+radius = 0.14
+height = 0.22
+
+[sub_resource type="SphereMesh" id="Mesh_nose"]
+radius = 0.058
+height = 0.098
+
+[sub_resource type="SphereMesh" id="Mesh_eye"]
+radius = 0.052
+height = 0.104
+
+[sub_resource type="SphereMesh" id="Mesh_shine"]
+radius = 0.018
+height = 0.036
+
+[sub_resource type="CylinderMesh" id="Mesh_ear"]
+top_radius = 0.016
+bottom_radius = 0.12
+height = 0.36
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="Mesh_ear_inner"]
+top_radius = 0.01
+bottom_radius = 0.08
+height = 0.26
+radial_segments = 10
+
+[sub_resource type="CapsuleMesh" id="Mesh_leg"]
+radius = 0.088
+height = 0.42
+
+[sub_resource type="SphereMesh" id="Mesh_haunch"]
+radius = 0.17
+height = 0.3
+
+[sub_resource type="SphereMesh" id="Mesh_tail_1"]
+radius = 0.19
+height = 0.36
+
+[sub_resource type="SphereMesh" id="Mesh_tail_2"]
+radius = 0.27
+height = 0.5
+
+[sub_resource type="SphereMesh" id="Mesh_tail_3"]
+radius = 0.29
+height = 0.54
+
+[sub_resource type="SphereMesh" id="Mesh_tail_tip"]
+radius = 0.23
+height = 0.44
+
+[sub_resource type="StandardMaterial3D" id="Mat_steel"]
+albedo_color = Color(0.84, 0.87, 0.92, 1)
+metallic = 0.88
+roughness = 0.22
+
+[sub_resource type="StandardMaterial3D" id="Mat_steel_dark"]
+albedo_color = Color(0.42, 0.46, 0.52, 1)
+metallic = 0.78
+roughness = 0.34
+
+[sub_resource type="StandardMaterial3D" id="Mat_gold"]
+albedo_color = Color(0.95, 0.76, 0.28, 1)
+metallic = 0.85
+roughness = 0.25
+
+[sub_resource type="StandardMaterial3D" id="Mat_collar"]
+albedo_color = Color(0.32, 0.16, 0.11, 1)
+roughness = 0.82
+
+[sub_resource type="StandardMaterial3D" id="Mat_whisker"]
+albedo_color = Color(0.18, 0.14, 0.14, 1)
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="Mesh_whisker"]
+top_radius = 0.004
+bottom_radius = 0.007
+height = 0.24
+radial_segments = 5
+
+[sub_resource type="CylinderMesh" id="Mesh_tuft_cone"]
+top_radius = 0.012
+bottom_radius = 0.095
+height = 0.22
+radial_segments = 7
+
+[sub_resource type="SphereMesh" id="Mesh_toe"]
+radius = 0.044
+height = 0.068
+
+[sub_resource type="TorusMesh" id="Mesh_collar"]
+inner_radius = 0.255
+outer_radius = 0.305
+rings = 20
+ring_segments = 8
+
+[sub_resource type="CylinderMesh" id="Mesh_collar_tag"]
+top_radius = 0.052
+bottom_radius = 0.052
+height = 0.022
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="Mesh_sock"]
+top_radius = 0.092
+bottom_radius = 0.082
+height = 0.2
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="Mesh_grip_ring"]
+top_radius = 0.039
+bottom_radius = 0.039
+height = 0.028
+radial_segments = 10
+
+[sub_resource type="SphereMesh" id="Mesh_quillon"]
+radius = 0.048
+height = 0.096
+
+[sub_resource type="CylinderMesh" id="Mesh_tail_point"]
+top_radius = 0.02
+bottom_radius = 0.22
+height = 0.38
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="Mesh_eyelid"]
+size = Vector3(0.095, 0.022, 0.045)
+
+[sub_resource type="StandardMaterial3D" id="Mat_grip"]
+albedo_color = Color(0.24, 0.16, 0.12, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="Mat_slash"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.85, 0.95, 1.0, 0.72)
+cull_mode = 2
+
+[sub_resource type="CylinderMesh" id="Mesh_grip"]
+top_radius = 0.032
+bottom_radius = 0.032
+height = 0.44
+radial_segments = 8
+
+[sub_resource type="SphereMesh" id="Mesh_pommel"]
+radius = 0.055
+height = 0.11
+
+[sub_resource type="BoxMesh" id="Mesh_guard"]
+size = Vector3(0.08, 0.11, 0.42)
+
+[sub_resource type="BoxMesh" id="Mesh_blade"]
+size = Vector3(1.68, 0.038, 0.19)
+
+[sub_resource type="BoxMesh" id="Mesh_fuller"]
+size = Vector3(1.24, 0.044, 0.055)
+
+[sub_resource type="CylinderMesh" id="Mesh_blade_tip"]
+top_radius = 0.008
+bottom_radius = 0.115
+height = 0.42
+radial_segments = 4
+
+[sub_resource type="TorusMesh" id="Mesh_slash_arc"]
+inner_radius = 1.45
+outer_radius = 2.08
+rings = 20
+ring_segments = 4
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_outline"]
+render_priority = 0
+shader = ExtResource("2_outline")
+
+[sub_resource type="QuadMesh" id="QuadMesh_outline"]
+size = Vector2(2, 2)
+
+[node name="FoxPlayer" type="CharacterBody3D"]
+floor_snap_length = 0.4
+floor_max_angle = 0.9
+script = ExtResource("1_fox")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0)
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Visual" type="Node3D" parent="."]
+
+[node name="BodyPivot" type="Node3D" parent="Visual"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.46, 0)
+
+[node name="Torso" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.06, 0, 0, 0, 1.0, 0, 0, 0, 1.54, 0, 0.05, 0)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_torso")
+
+[node name="Rump" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.10, 0, 0, 0, 1.04, 0, 0, 0, 1.22, 0, 0.07, 0.28)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_rump")
+
+[node name="Belly" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(0.90, 0, 0, 0, 0.64, 0, 0, 0, 1.36, 0, -0.10, 0.02)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_torso")
+
+[node name="ChestRuff" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.30, 0, 0, 0, 1.14, 0, 0, 0, 1.12, 0, 0.06, -0.35)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_ruff_main")
+
+[node name="ChestRuffLeft" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.24, 0, 0, 0, 1.14, 0, 0, 0, 1.18, -0.30, 0.10, -0.27)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_ruff_side")
+
+[node name="ChestRuffRight" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.24, 0, 0, 0, 1.14, 0, 0, 0, 1.18, 0.30, 0.10, -0.27)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_ruff_side")
+
+[node name="ChestRuffLower" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.12, 0, 0, 0, 1.0, 0, 0, 0, 1.02, 0, -0.10, -0.43)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_ruff_side")
+
+[node name="ShoulderFluff" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.28, 0, 0, 0, 0.92, 0, 0, 0, 1.10, 0, 0.20, -0.24)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_ruff_main")
+
+[node name="ChestSpikeCenter" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.15, 0, 0, 0, -0.78, 0.62, 0, -0.62, -0.78, 0, -0.18, -0.5)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="ChestSpikeLeft" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(0.95, 0.22, 0, 0.16, -0.78, 0.6, 0.14, -0.58, -0.8, -0.17, -0.14, -0.47)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="ChestSpikeRight" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(0.95, -0.22, 0, -0.16, -0.78, 0.6, -0.14, -0.58, -0.8, 0.17, -0.14, -0.47)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="BackTuft1" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(0.85, 0, 0, 0, 0.56, 0.83, 0, -0.83, 0.56, 0, 0.34, -0.05)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="BackTuft2" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(0.75, 0, 0, 0, 0.45, 0.89, 0, -0.89, 0.45, 0, 0.34, 0.2)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="Collar" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1.06, 0, 0, 0, 0.84, 0.54, 0, -0.54, 0.84, 0, 0.19, -0.34)
+material_override = SubResource("Mat_collar")
+mesh = SubResource("Mesh_collar")
+
+[node name="CollarTag" type="MeshInstance3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.04, -0.61)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_collar_tag")
+
+[node name="LootPouch" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(0.96, 0, 0.28, 0, 1, 0, -0.28, 0, 0.96, 0.34, 0.02, 0.14)
+
+[node name="PouchBag" type="MeshInstance3D" parent="Visual/BodyPivot/LootPouch"]
+transform = Transform3D(0.65, 0, 0, 0, 0.85, 0, 0, 0, 0.88, 0, -0.05, 0)
+material_override = SubResource("Mat_collar")
+mesh = SubResource("Mesh_ruff_side")
+
+[node name="PouchFlap" type="MeshInstance3D" parent="Visual/BodyPivot/LootPouch"]
+transform = Transform3D(0.75, 0, 0, 0, 0.42, 0, 0, 0, 0.92, 0.01, 0.07, 0)
+material_override = SubResource("Mat_collar")
+mesh = SubResource("Mesh_ruff_side")
+
+[node name="PouchBuckle" type="MeshInstance3D" parent="Visual/BodyPivot/LootPouch"]
+transform = Transform3D(0.18, 0, 0, 0, 0.42, 0, 0, 0, 0.42, 0.14, 0.01, 0)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_collar_tag")
+
+[node name="HeadPivot" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, -0.46)
+
+[node name="Head" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1.1, 0, 0, 0, 0.96, 0, 0, 0, 1.02, 0, 0.1, -0.04)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_head")
+
+[node name="ForeheadTuft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.9, 0, 0, 0, 0.86, -0.51, 0, 0.51, 0.86, 0, 0.36, -0.14)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="ForeheadTuftCream" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.62, 0, 0, 0, 0.8, -0.6, 0, 0.6, 0.8, 0, 0.32, -0.21)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="BrowLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.92, -0.25, 0, 0.25, 0.92, 0, 0, 0, 0.7, -0.14, 0.25, -0.27)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_toe")
+
+[node name="BrowRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.92, 0.25, 0, -0.25, 0.92, 0, 0, 0, 0.7, 0.14, 0.25, -0.27)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_toe")
+
+[node name="CheekLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1.38, 0, 0, 0, 0.96, 0, 0, 0, 1.02, -0.30, 0.01, -0.04)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_cheek")
+
+[node name="CheekRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1.38, 0, 0, 0, 0.96, 0, 0, 0, 1.02, 0.30, 0.01, -0.04)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_cheek")
+
+[node name="CheekTuftLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1.05, 0.42, 0, -0.42, 1.05, 0, 0, 0, 0.85, -0.44, -0.01, 0.05)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_cheek")
+
+[node name="CheekTuftRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1.05, -0.42, 0, 0.42, 1.05, 0, 0, 0, 0.85, 0.44, -0.01, 0.05)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_cheek")
+
+[node name="SnoutTop" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.95, 0, 0, 0, 0.74, 0, 0, 0, 1.65, 0, 0.05, -0.31)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_snout")
+
+[node name="SnoutBottom" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.88, 0, 0, 0, 0.56, 0, 0, 0, 1.55, 0, -0.01, -0.3)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_snout")
+
+[node name="SnoutBridge" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.65, 0, 0, 0, 0.42, 0, 0, 0, 1.35, 0, 0.1, -0.29)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_snout")
+
+[node name="ChinFluff" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.92, 0, 0, 0, 0.65, 0, 0, 0, 0.9, 0, -0.055, -0.27)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_toe")
+
+[node name="WhiskerL1" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.18, 0.98, 0, -0.96, 0.17, 0.2, 0.2, -0.04, 0.98, -0.22, 0.03, -0.34)
+material_override = SubResource("Mat_whisker")
+mesh = SubResource("Mesh_whisker")
+
+[node name="WhiskerL2" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(-0.12, 0.99, 0, -0.97, -0.12, 0.2, 0.2, 0.02, 0.98, -0.21, 0.0, -0.34)
+material_override = SubResource("Mat_whisker")
+mesh = SubResource("Mesh_whisker")
+
+[node name="WhiskerR1" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.18, -0.98, 0, 0.96, 0.17, 0.2, -0.2, -0.04, 0.98, 0.22, 0.03, -0.34)
+material_override = SubResource("Mat_whisker")
+mesh = SubResource("Mesh_whisker")
+
+[node name="WhiskerR2" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(-0.12, -0.99, 0, 0.97, -0.12, 0.2, -0.2, 0.02, 0.98, 0.21, 0.0, -0.34)
+material_override = SubResource("Mat_whisker")
+mesh = SubResource("Mesh_whisker")
+
+[node name="Nose" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1.18, 0, 0, 0, 0.9, 0, 0, 0, 0.95, 0, 0.06, -0.5)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_nose")
+
+[node name="EyeLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1, 0, 0, 0, 1.16, 0, 0, 0, 0.85, -0.15, 0.16, -0.28)
+material_override = SubResource("Mat_eye")
+mesh = SubResource("Mesh_eye")
+
+[node name="EyeShineLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.135, 0.188, -0.322)
+material_override = SubResource("Mat_shine")
+mesh = SubResource("Mesh_shine")
+
+[node name="EyeShineLeft2" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.55, 0, 0, 0, 0.55, 0, 0, 0, 0.55, -0.165, 0.145, -0.318)
+material_override = SubResource("Mat_shine")
+mesh = SubResource("Mesh_shine")
+
+[node name="EyelidLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.95, 0.26, 0.17, -0.25, 0.96, -0.1, -0.19, 0.05, 0.98, -0.15, 0.218, -0.295)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_eyelid")
+
+[node name="EyeRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1, 0, 0, 0, 1.16, 0, 0, 0, 0.85, 0.15, 0.16, -0.28)
+material_override = SubResource("Mat_eye")
+mesh = SubResource("Mesh_eye")
+
+[node name="EyeShineRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.165, 0.188, -0.322)
+material_override = SubResource("Mat_shine")
+mesh = SubResource("Mesh_shine")
+
+[node name="EyeShineRight2" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.55, 0, 0, 0, 0.55, 0, 0, 0, 0.55, 0.135, 0.145, -0.318)
+material_override = SubResource("Mat_shine")
+mesh = SubResource("Mesh_shine")
+
+[node name="EyelidRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.95, -0.26, -0.17, 0.25, 0.96, -0.1, 0.19, 0.05, 0.98, 0.15, 0.218, -0.295)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_eyelid")
+
+[node name="EarLeft" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.951057, 0.309017, 0, -0.309017, 0.951057, 0, 0, 0, 0.85, -0.2, 0.44, 0.02)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_ear")
+
+[node name="EarLeftInner" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.951057, 0.309017, 0, -0.309017, 0.951057, 0, 0, 0, 0.55, -0.195, 0.42, -0.02)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_ear_inner")
+
+[node name="EarLeftFluff" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.92, -0.35, 0, 0.35, 0.92, 0, 0, 0, 0.65, -0.175, 0.33, -0.045)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="EarLeftTip" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.38, 0.12, 0, -0.12, 0.38, 0, 0, 0, 0.36, -0.24, 0.57, 0.02)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_ear")
+
+[node name="EarRight" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.951057, -0.309017, 0, 0.309017, 0.951057, 0, 0, 0, 0.85, 0.2, 0.44, 0.02)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_ear")
+
+[node name="EarRightInner" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.951057, -0.309017, 0, 0.309017, 0.951057, 0, 0, 0, 0.55, 0.195, 0.42, -0.02)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_ear_inner")
+
+[node name="EarRightFluff" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.92, 0.35, 0, -0.35, 0.92, 0, 0, 0, 0.65, 0.175, 0.33, -0.045)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="EarRightTip" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.38, -0.12, 0, 0.12, 0.38, 0, 0, 0, 0.36, 0.24, 0.57, 0.02)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_ear")
+
+[node name="MouthSwordPivot" type="Node3D" parent="Visual/BodyPivot/HeadPivot"]
+transform = Transform3D(0.965926, 0, 0.258819, 0, 1, 0, -0.258819, 0, 0.965926, 0, 0.02, -0.37)
+
+[node name="Grip" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.05, 0, 0)
+material_override = SubResource("Mat_grip")
+mesh = SubResource("Mesh_grip")
+
+[node name="GripRing1" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.18, 0, 0)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_grip_ring")
+
+[node name="GripRing2" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, -0.06, 0, 0)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_grip_ring")
+
+[node name="GripRing3" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0.08, 0, 0)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_grip_ring")
+
+[node name="Pommel" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.3, 0, 0)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_pommel")
+
+[node name="Guard" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0, 0)
+material_override = SubResource("Mat_steel_dark")
+mesh = SubResource("Mesh_guard")
+
+[node name="GuardTipL" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0, -0.22)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_quillon")
+
+[node name="GuardTipR" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 0, 0.22)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_quillon")
+
+[node name="BladeCollar" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(0.55, 0, 0, 0, 1.35, 0, 0, 0, 0.58, 0.27, 0, 0)
+material_override = SubResource("Mat_gold")
+mesh = SubResource("Mesh_guard")
+
+[node name="Blade" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.07, 0, 0)
+material_override = SubResource("Mat_steel")
+mesh = SubResource("Mesh_blade")
+
+[node name="Fuller" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.9, 0, 0)
+material_override = SubResource("Mat_steel_dark")
+mesh = SubResource("Mesh_fuller")
+
+[node name="BladeTip" type="MeshInstance3D" parent="Visual/BodyPivot/HeadPivot/MouthSwordPivot"]
+transform = Transform3D(0, -1, 0, 0.24, 0, 0, 0, 0, 1.18, 2.12, 0, 0)
+material_override = SubResource("Mat_steel")
+mesh = SubResource("Mesh_blade_tip")
+
+[node name="LegFL" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.19, -0.06, -0.27)
+
+[node name="Upper" type="MeshInstance3D" parent="Visual/BodyPivot/LegFL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_leg")
+
+[node name="Sock" type="MeshInstance3D" parent="Visual/BodyPivot/LegFL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.24, 0)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_sock")
+
+[node name="Paw" type="MeshInstance3D" parent="Visual/BodyPivot/LegFL"]
+transform = Transform3D(0.98, 0, 0, 0, 0.44, 0, 0, 0, 1.2, 0, -0.34, -0.025)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_leg")
+
+[node name="ToeL" type="MeshInstance3D" parent="Visual/BodyPivot/LegFL"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, -0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeC" type="MeshInstance3D" parent="Visual/BodyPivot/LegFL"]
+transform = Transform3D(0.9, 0, 0, 0, 0.88, 0, 0, 0, 1.2, 0, -0.355, -0.125)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeR" type="MeshInstance3D" parent="Visual/BodyPivot/LegFL"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, 0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="LegFR" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.19, -0.06, -0.27)
+
+[node name="Upper" type="MeshInstance3D" parent="Visual/BodyPivot/LegFR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.18, 0)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_leg")
+
+[node name="Sock" type="MeshInstance3D" parent="Visual/BodyPivot/LegFR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.24, 0)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_sock")
+
+[node name="Paw" type="MeshInstance3D" parent="Visual/BodyPivot/LegFR"]
+transform = Transform3D(0.98, 0, 0, 0, 0.44, 0, 0, 0, 1.2, 0, -0.34, -0.025)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_leg")
+
+[node name="ToeL" type="MeshInstance3D" parent="Visual/BodyPivot/LegFR"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, -0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeC" type="MeshInstance3D" parent="Visual/BodyPivot/LegFR"]
+transform = Transform3D(0.9, 0, 0, 0, 0.88, 0, 0, 0, 1.2, 0, -0.355, -0.125)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeR" type="MeshInstance3D" parent="Visual/BodyPivot/LegFR"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, 0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="LegBL" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.2, -0.06, 0.3)
+
+[node name="Haunch" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(0.92, 0, 0, 0, 1.05, 0, 0, 0, 1.12, 0, -0.03, 0.02)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_haunch")
+
+[node name="Upper" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(1.06, 0, 0, 0, 1, 0, 0, 0, 1.14, 0, -0.18, 0)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_leg")
+
+[node name="Sock" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.24, 0)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_sock")
+
+[node name="Paw" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(0.98, 0, 0, 0, 0.44, 0, 0, 0, 1.2, 0, -0.34, -0.025)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_leg")
+
+[node name="ToeL" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, -0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeC" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(0.9, 0, 0, 0, 0.88, 0, 0, 0, 1.2, 0, -0.355, -0.125)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeR" type="MeshInstance3D" parent="Visual/BodyPivot/LegBL"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, 0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="LegBR" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, -0.06, 0.3)
+
+[node name="Haunch" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(0.92, 0, 0, 0, 1.05, 0, 0, 0, 1.12, 0, -0.03, 0.02)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_haunch")
+
+[node name="Upper" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(1.06, 0, 0, 0, 1, 0, 0, 0, 1.14, 0, -0.18, 0)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_leg")
+
+[node name="Sock" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.24, 0)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_sock")
+
+[node name="Paw" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(0.98, 0, 0, 0, 0.44, 0, 0, 0, 1.2, 0, -0.34, -0.025)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_leg")
+
+[node name="ToeL" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, -0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeC" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(0.9, 0, 0, 0, 0.88, 0, 0, 0, 1.2, 0, -0.355, -0.125)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="ToeR" type="MeshInstance3D" parent="Visual/BodyPivot/LegBR"]
+transform = Transform3D(0.85, 0, 0, 0, 0.85, 0, 0, 0, 1.15, 0.055, -0.355, -0.11)
+material_override = SubResource("Mat_dark")
+mesh = SubResource("Mesh_toe")
+
+[node name="TailPivot" type="Node3D" parent="Visual/BodyPivot"]
+transform = Transform3D(1, 0, 0, 0, 0.939693, -0.34202, 0, 0.34202, 0.939693, 0, 0.12, 0.46)
+
+[node name="TailBase" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(1.18, 0, 0, 0, 1.08, 0, 0, 0, 1.38, 0, 0.04, 0.19)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tail_1")
+
+[node name="TailMid" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(1.38, 0, 0, 0, 1.24, 0, 0, 0, 1.48, 0, 0.14, 0.52)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tail_2")
+
+[node name="TailPlush" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(1.34, 0, 0, 0, 1.22, 0, 0, 0, 1.38, 0, 0.25, 0.84)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tail_3")
+
+[node name="TailFluffL" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(0.9, 0.3, 0, -0.22, 0.65, 0.72, 0.22, -0.65, 0.72, -0.24, 0.2, 0.76)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="TailFluffR" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(0.9, -0.3, 0, 0.22, 0.65, 0.72, -0.22, -0.65, 0.72, 0.24, 0.2, 0.76)
+material_override = SubResource("Mat_orange")
+mesh = SubResource("Mesh_tuft_cone")
+
+[node name="TailTip" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(1.16, 0, 0, 0, 1.12, 0, 0, 0, 1.50, 0, 0.32, 1.16)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tail_tip")
+
+[node name="TailTipPoint" type="MeshInstance3D" parent="Visual/BodyPivot/TailPivot"]
+transform = Transform3D(1.1, 0, 0, 0, 0.22, -0.975, 0, 0.975, 0.22, 0, 0.36, 1.48)
+material_override = SubResource("Mat_cream")
+mesh = SubResource("Mesh_tail_point")
+
+[node name="SlashArc" type="MeshInstance3D" parent="Visual/BodyPivot"]
+visible = false
+transform = Transform3D(1, 0, 0, 0, 0.08, 0, 0, 0, 1, 0, 0.3, -0.46)
+cast_shadow = 0
+material_override = SubResource("Mat_slash")
+mesh = SubResource("Mesh_slash_arc")
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.949235, 0.314567, 0, -0.314567, 0.949235, 0, 1.18, 0)
+
+[node name="SpringArm3D" type="SpringArm3D" parent="CameraPivot"]
+spring_length = 6.2
+margin = 0.25
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot/SpringArm3D"]
+current = false
+far = 1100.0
+
+[node name="OutlineOverlay" type="MeshInstance3D" parent="CameraPivot/SpringArm3D/Camera3D"]
+visible = false
+extra_cull_margin = 16384.0
+cast_shadow = 0
+mesh = SubResource("QuadMesh_outline")
+surface_material_override/0 = SubResource("ShaderMaterial_outline")

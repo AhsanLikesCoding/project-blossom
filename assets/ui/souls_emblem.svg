@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96">
+  <!-- Outer dark octagonal body -->
+  <polygon points="24,6 72,6 90,24 90,72 72,90 24,90 6,72 6,24" fill="#171412" stroke="#9e9072" stroke-width="2.6"/>
+  <!-- Inner antique gold beveled frame -->
+  <polygon points="27,11 69,11 85,27 85,69 69,85 27,85 11,69 11,27" fill="none" stroke="#c8ba98" stroke-width="1.2" opacity="0.85"/>
+  <!-- Top & bottom filigree flourish dots -->
+  <path d="M34 9 Q48 16 62 9" fill="none" stroke="#d8caa6" stroke-width="1.6" stroke-linecap="round"/>
+  <path d="M34 87 Q48 80 62 87" fill="none" stroke="#d8caa6" stroke-width="1.6" stroke-linecap="round"/>
+  <circle cx="48" cy="11" r="2.2" fill="#e6d8b4"/>
+  <circle cx="48" cy="85" r="2.2" fill="#e6d8b4"/>
+  <!-- Subtle golden fox crest silhouette -->
+  <path d="M32 34 L40 44 L56 44 L64 34 L63 54 L48 68 L33 54 Z" fill="#2a221a" stroke="#9c8a66" stroke-width="1.6" stroke-linejoin="round"/>
+  <polygon points="48,55 44,61 52,61" fill="#c8ba98" opacity="0.8"/>
+  <circle cx="41" cy="50" r="2" fill="#e0b85a"/>
+  <circle cx="55" cy="50" r="2" fill="#e0b85a"/>
+</svg>

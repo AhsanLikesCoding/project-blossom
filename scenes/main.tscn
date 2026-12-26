@@ -1,0 +1,1161 @@
+[gd_scene load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://scripts/terrain_generator.gd" id="1_terrain"]
+[ext_resource type="Script" path="res://scripts/network_manager.gd" id="2_net"]
+[ext_resource type="Shader" path="res://shaders/outline.gdshader" id="3_outline"]
+[ext_resource type="PackedScene" path="res://scenes/fox_player.tscn" id="4_fox"]
+[ext_resource type="Texture2D" path="res://assets/textures/sky_noon_clouds.png" id="5_sky_tex"]
+[ext_resource type="Texture2D" path="res://assets/ui/flask_icon.svg" id="6_flask_icon"]
+[ext_resource type="Texture2D" path="res://assets/ui/souls_emblem.svg" id="7_souls_emblem"]
+[ext_resource type="Texture2D" path="res://assets/ui/souls_bar_end.svg" id="8_bar_end"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_1"]
+panorama = ExtResource("5_sky_tex")
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("PanoramaSkyMaterial_1")
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+ambient_light_sky_contribution = 0.72
+ambient_light_energy = 0.85
+tonemap_mode = 2
+ssao_enabled = true
+ssao_radius = 1.8
+ssao_intensity = 2.2
+ssao_power = 1.4
+glow_enabled = true
+glow_intensity = 0.35
+fog_enabled = true
+fog_light_color = Color(0.80, 0.90, 0.98, 1)
+fog_density = 0.00062
+
+[sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_petals"]
+emission_shape = 3
+emission_box_extents = Vector3(45, 12, 45)
+direction = Vector3(1, -0.35, 0.35)
+spread = 28.0
+initial_velocity_min = 1.1
+initial_velocity_max = 2.6
+gravity = Vector3(0, -0.55, 0)
+scale_min = 0.6
+scale_max = 1.4
+turbulence_enabled = true
+turbulence_noise_strength = 1.6
+turbulence_noise_scale = 5.0
+
+[sub_resource type="StandardMaterial3D" id="Mat_petal"]
+albedo_color = Color(1, 0.76, 0.85, 1)
+roughness = 0.7
+shading_mode = 0
+
+[sub_resource type="BoxMesh" id="Mesh_petal"]
+size = Vector3(0.16, 0.03, 0.12)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_outline_lobby"]
+render_priority = 0
+shader = ExtResource("3_outline")
+
+[sub_resource type="QuadMesh" id="QuadMesh_outline_lobby"]
+size = Vector2(2, 2)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_sidebar"]
+bg_color = Color(0.24, 0.15, 0.09, 0.92)
+border_width_left = 4
+border_width_right = 4
+border_color = Color(0.56, 0.38, 0.20, 0.95)
+shadow_color = Color(0.06, 0.04, 0.02, 0.45)
+shadow_size = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_primary"]
+bg_color = Color(0.27, 0.72, 0.24, 1)
+border_width_left = 2
+border_width_top = 3
+border_width_right = 2
+border_width_bottom = 5
+border_color = Color(0.15, 0.45, 0.13, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 16.0
+content_margin_top = 13.0
+content_margin_right = 16.0
+content_margin_bottom = 13.0
+shadow_color = Color(0.06, 0.18, 0.05, 0.45)
+shadow_size = 5
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_primary_hover"]
+bg_color = Color(0.35, 0.82, 0.30, 1)
+border_width_left = 2
+border_width_top = 3
+border_width_right = 2
+border_width_bottom = 5
+border_color = Color(0.19, 0.54, 0.16, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+content_margin_left = 16.0
+content_margin_top = 13.0
+content_margin_right = 16.0
+content_margin_bottom = 13.0
+shadow_color = Color(0.08, 0.24, 0.06, 0.5)
+shadow_size = 7
+shadow_offset = Vector2(0, 3)
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_secondary"]
+bg_color = Color(0.42, 0.27, 0.15, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 4
+border_color = Color(0.24, 0.14, 0.07, 1)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+content_margin_left = 14.0
+content_margin_top = 11.0
+content_margin_right = 14.0
+content_margin_bottom = 11.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_secondary_hover"]
+bg_color = Color(0.52, 0.36, 0.20, 1)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 4
+border_color = Color(0.42, 0.78, 0.30, 0.95)
+corner_radius_top_left = 12
+corner_radius_top_right = 12
+corner_radius_bottom_right = 12
+corner_radius_bottom_left = 12
+content_margin_left = 14.0
+content_margin_top = 11.0
+content_margin_right = 14.0
+content_margin_bottom = 11.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_input"]
+bg_color = Color(0.18, 0.11, 0.06, 0.96)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.68, 0.49, 0.26, 0.95)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 10.0
+content_margin_top = 8.0
+content_margin_right = 10.0
+content_margin_bottom = 8.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_footer"]
+bg_color = Color(0.18, 0.11, 0.06, 0.88)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 2
+border_color = Color(0.50, 0.35, 0.19, 0.85)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+content_margin_left = 12.0
+content_margin_top = 6.0
+content_margin_right = 12.0
+content_margin_bottom = 6.0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_hp_bg"]
+bg_color = Color(0.08, 0.07, 0.06, 0.92)
+border_width_left = 0
+border_width_top = 1
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.68, 0.62, 0.48, 0.95)
+corner_radius_top_left = 0
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_hp_fill"]
+bg_color = Color(0.56, 0.12, 0.11, 1)
+border_width_top = 1
+border_color = Color(0.82, 0.30, 0.26, 0.55)
+corner_radius_top_left = 0
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_fp_fill"]
+bg_color = Color(0.14, 0.34, 0.48, 1)
+border_width_top = 1
+border_color = Color(0.38, 0.62, 0.78, 0.55)
+corner_radius_top_left = 0
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_loading_fill"]
+bg_color = Color(0.98, 0.82, 0.28, 1)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_stamina_fill"]
+bg_color = Color(0.13, 0.40, 0.25, 1)
+border_width_top = 1
+border_color = Color(0.32, 0.68, 0.46, 0.55)
+corner_radius_top_left = 0
+corner_radius_top_right = 1
+corner_radius_bottom_right = 1
+corner_radius_bottom_left = 0
+
+[sub_resource type="StyleBoxFlat" id="StyleBox_flask_box"]
+bg_color = Color(0.10, 0.08, 0.07, 0.90)
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.68, 0.62, 0.48, 0.92)
+corner_radius_top_left = 2
+corner_radius_top_right = 2
+corner_radius_bottom_right = 2
+corner_radius_bottom_left = 2
+content_margin_left = 6.0
+content_margin_top = 4.0
+content_margin_right = 8.0
+content_margin_bottom = 4.0
+
+[node name="Main" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="DirectionalLight3D" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.882948, -0.321394, 0.34202, 0, 0.728969, 0.684547, -0.469472, -0.604419, 0.643642, 0, 42, 0)
+light_color = Color(1, 0.98, 0.92, 1)
+light_energy = 1.42
+shadow_enabled = true
+shadow_bias = 0.04
+shadow_opacity = 0.88
+shadow_blur = 1.4
+directional_shadow_max_distance = 180.0
+
+[node name="Terrain" type="Node3D" parent="."]
+script = ExtResource("1_terrain")
+
+[node name="BlossomPetals" type="GPUParticles3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 14, 0)
+amount = 220
+lifetime = 10.0
+preprocess = 4.0
+visibility_aabb = AABB(-80, -30, -80, 160, 60, 160)
+process_material = SubResource("ParticleProcessMaterial_petals")
+draw_pass_1 = SubResource("Mesh_petal")
+material_override = SubResource("Mat_petal")
+
+[node name="MenuFoxPreview" parent="." instance=ExtResource("4_fox")]
+visible = false
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, 1.5, 6.0, 2.0)
+
+[node name="LobbyCamera" type="Camera3D" parent="."]
+transform = Transform3D(0.984808, -0.025, 0.1718, 0, 0.9896, 0.1438, -0.173648, -0.1416, 0.9746, 0.35, 7.2, 4.85)
+current = true
+far = 1100.0
+
+[node name="OutlineOverlay" type="MeshInstance3D" parent="LobbyCamera"]
+extra_cull_margin = 16384.0
+cast_shadow = 0
+mesh = SubResource("QuadMesh_outline_lobby")
+surface_material_override/0 = SubResource("ShaderMaterial_outline_lobby")
+
+[node name="Players" type="Node3D" parent="."]
+
+[node name="MultiplayerSpawner" type="MultiplayerSpawner" parent="."]
+_spawnable_scenes = PackedStringArray("res://scenes/fox_player.tscn")
+spawn_path = NodePath("../Players")
+
+[node name="NetworkManager" type="Node" parent="."]
+script = ExtResource("2_net")
+
+[node name="LobbyUI" type="CanvasLayer" parent="."]
+
+[node name="HudMargin" type="MarginContainer" parent="LobbyUI"]
+anchors_preset = 0
+offset_left = 16.0
+offset_top = 14.0
+offset_right = 820.0
+offset_bottom = 180.0
+mouse_filter = 2
+
+[node name="HudVBox" type="VBoxContainer" parent="LobbyUI/HudMargin"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="SoulsHudRow" type="HBoxContainer" parent="LobbyUI/HudMargin/HudVBox"]
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Emblem" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow"]
+custom_minimum_size = Vector2(78, 78)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("7_souls_emblem")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="BarsCol" type="VBoxContainer" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow"]
+layout_mode = 2
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 6
+
+[node name="PlayerHpRow" type="HBoxContainer" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="HpCap" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerHpRow"]
+custom_minimum_size = Vector2(18, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("8_bar_end")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PlayerHpBar" type="ProgressBar" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerHpRow"]
+custom_minimum_size = Vector2(270, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBox_hp_bg")
+theme_override_styles/fill = SubResource("StyleBox_hp_fill")
+value = 100.0
+show_percentage = false
+
+[node name="PlayerHpLabel" type="Label" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerHpRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.90, 0.80, 0.9)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
+text = "  100 / 100"
+
+[node name="PlayerFpRow" type="HBoxContainer" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="FpCap" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerFpRow"]
+custom_minimum_size = Vector2(18, 15)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("8_bar_end")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PlayerFpBar" type="ProgressBar" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerFpRow"]
+custom_minimum_size = Vector2(195, 13)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBox_hp_bg")
+theme_override_styles/fill = SubResource("StyleBox_fp_fill")
+value = 100.0
+show_percentage = false
+
+[node name="PlayerFpLabel" type="Label" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerFpRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.90, 0.98, 0.9)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
+text = "  100 / 100"
+
+[node name="PlayerStaminaRow" type="HBoxContainer" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="StCap" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerStaminaRow"]
+custom_minimum_size = Vector2(18, 16)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("8_bar_end")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PlayerStaminaBar" type="ProgressBar" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerStaminaRow"]
+custom_minimum_size = Vector2(345, 14)
+layout_mode = 2
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBox_hp_bg")
+theme_override_styles/fill = SubResource("StyleBox_stamina_fill")
+value = 100.0
+show_percentage = false
+
+[node name="PlayerStaminaLabel" type="Label" parent="LobbyUI/HudMargin/HudVBox/SoulsHudRow/BarsCol/PlayerStaminaRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.94, 0.82, 0.9)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
+text = "  100 / 100"
+
+[node name="FlaskOffsetRow" type="HBoxContainer" parent="LobbyUI/HudMargin/HudVBox"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 0
+
+[node name="FlaskSpacer" type="Control" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow"]
+custom_minimum_size = Vector2(88, 0)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="FlaskPanel" type="PanelContainer" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_flask_box")
+
+[node name="PlayerFlaskRow" type="HBoxContainer" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow/FlaskPanel"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="FlaskIcon1" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow/FlaskPanel/PlayerFlaskRow"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("6_flask_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FlaskIcon2" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow/FlaskPanel/PlayerFlaskRow"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("6_flask_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="FlaskIcon3" type="TextureRect" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow/FlaskPanel/PlayerFlaskRow"]
+custom_minimum_size = Vector2(22, 22)
+layout_mode = 2
+mouse_filter = 2
+texture = ExtResource("6_flask_icon")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="PlayerFlaskLabel" type="Label" parent="LobbyUI/HudMargin/HudVBox/FlaskOffsetRow/FlaskPanel/PlayerFlaskRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.86, 0.42, 1)
+theme_override_colors/font_outline_color = Color(0.10, 0.06, 0.02, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 12
+text = "3 / 3  [R / X]"
+vertical_alignment = 1
+
+[node name="HudLabel" type="Label" parent="LobbyUI/HudMargin/HudVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.92, 0.82, 0.85)
+theme_override_colors/font_outline_color = Color(0.08, 0.06, 0.05, 0.9)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 11
+text = "LAN Ready"
+
+[node name="MenuRoot" type="Control" parent="LobbyUI"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Sidebar" type="PanelContainer" parent="LobbyUI/MenuRoot"]
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 40.0
+offset_right = 412.0
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBox_sidebar")
+
+[node name="Margin" type="MarginContainer" parent="LobbyUI/MenuRoot/Sidebar"]
+layout_mode = 2
+theme_override_constants/margin_left = 26
+theme_override_constants/margin_top = 46
+theme_override_constants/margin_right = 26
+theme_override_constants/margin_bottom = 26
+
+[node name="VBox" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="TitleBlock" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = -6
+
+[node name="TitleTop" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/TitleBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.62, 0.90, 0.44, 1)
+theme_override_colors/font_outline_color = Color(0.14, 0.24, 0.08, 1)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 28
+text = "— PROJECT —"
+horizontal_alignment = 1
+
+[node name="TitleMain" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/TitleBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.87, 0.44, 1)
+theme_override_colors/font_outline_color = Color(0.28, 0.14, 0.04, 1)
+theme_override_colors/font_shadow_color = Color(0.10, 0.05, 0.02, 0.95)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 5
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 50
+text = "BLOSSOM"
+horizontal_alignment = 1
+
+[node name="Flourish" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/TitleBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.88, 0.40, 0.95)
+theme_override_font_sizes/font_size = 15
+text = "────────  ✿  ────────"
+horizontal_alignment = 1
+
+[node name="SpacerTop" type="Control" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+custom_minimum_size = Vector2(0, 14)
+layout_mode = 2
+
+[node name="MainButtons" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PlaySoloButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.99, 0.93, 1)
+theme_override_colors/font_outline_color = Color(0.10, 0.28, 0.08, 1)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 20
+theme_override_styles/normal = SubResource("StyleBox_primary")
+theme_override_styles/hover = SubResource("StyleBox_primary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_primary")
+theme_override_styles/focus = SubResource("StyleBox_primary_hover")
+text = "✿   NEW GAME   ✿"
+
+[node name="CoopButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_secondary")
+theme_override_styles/focus = SubResource("StyleBox_secondary_hover")
+text = "◎    CO-OP LAN    ◎"
+
+[node name="SkinsButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_secondary")
+theme_override_styles/focus = SubResource("StyleBox_secondary_hover")
+text = "◈    FOX SKINS    ◈"
+
+[node name="ControlsButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_secondary")
+theme_override_styles/focus = SubResource("StyleBox_secondary_hover")
+text = "⊕    CONTROLS    ⊕"
+
+[node name="GrassLodRow" type="HBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GrassLodLabel" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/GrassLodRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.90, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "GRASS LOD:"
+
+[node name="GrassLodSelect" type="OptionButton" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/GrassLodRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="GraphicsRow" type="HBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="GraphicsLabel" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/GraphicsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.90, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+text = "GRAPHICS:"
+
+[node name="GraphicsSelect" type="OptionButton" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/GraphicsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="ExitButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_secondary")
+theme_override_styles/focus = SubResource("StyleBox_secondary_hover")
+text = "○    EXIT    ○"
+
+[node name="CoopPanel" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="CoopHeading" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 18
+text = "CO-OP LAN"
+horizontal_alignment = 1
+
+[node name="HostButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.99, 0.93, 1)
+theme_override_colors/font_outline_color = Color(0.10, 0.28, 0.08, 1)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_primary")
+theme_override_styles/hover = SubResource("StyleBox_primary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_primary")
+text = "✿   HOST LAN   ✿"
+
+[node name="IPInput" type="LineEdit" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.94, 0.82, 1)
+theme_override_styles/normal = SubResource("StyleBox_input")
+placeholder_text = "Host IP (e.g. 127.0.0.1)"
+alignment = 1
+
+[node name="JoinButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_secondary")
+text = "◎    JOIN LAN    ◎"
+
+[node name="CoopBackButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "←  BACK"
+
+[node name="SkinsPanel" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 11
+
+[node name="SkinsHeading" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 18
+text = "FOX SKINS"
+horizontal_alignment = 1
+
+[node name="SkinRow" type="HBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SkinSelect" type="OptionButton" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel/SkinRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SkinSwatch" type="ColorRect" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel/SkinRow"]
+custom_minimum_size = Vector2(32, 32)
+layout_mode = 2
+color = Color(0.92, 0.43, 0.15, 1)
+
+[node name="SkinCurrentLabel" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.96, 0.92, 0.82, 1)
+horizontal_alignment = 1
+
+[node name="SkinsBackButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "←  BACK"
+
+[node name="ControlsPanel" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="ControlsHeading" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/ControlsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 18
+text = "CONTROLLER BINDS"
+horizontal_alignment = 1
+
+[node name="ControlsList" type="VBoxContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/ControlsPanel"]
+layout_mode = 2
+theme_override_constants/separation = 5
+
+[node name="ControlsResetButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/ControlsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.90, 0.72, 1)
+theme_override_font_sizes/font_size = 13
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "RESET DEFAULTS"
+
+[node name="ControlsBackButton" type="Button" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/ControlsPanel"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 14
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "←  BACK"
+
+[node name="StatusLabel" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.88, 0.52, 1)
+theme_override_font_sizes/font_size = 13
+horizontal_alignment = 1
+autowrap_mode = 2
+
+[node name="SpacerBottom" type="Control" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="FooterBar" type="PanelContainer" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox"]
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_footer")
+
+[node name="FooterLabel" type="Label" parent="LobbyUI/MenuRoot/Sidebar/Margin/VBox/FooterBar"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.82, 0.70, 1)
+theme_override_font_sizes/font_size = 12
+text = "PROJECT BLOSSOM  •  LAN READY  v1.0"
+horizontal_alignment = 1
+
+[node name="DeathOverlay" type="ColorRect" parent="LobbyUI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.06, 0.01, 0.02, 0.72)
+
+[node name="Center" type="CenterContainer" parent="LobbyUI/DeathOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="LobbyUI/DeathOverlay/Center"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="YouDiedLabel" type="Label" parent="LobbyUI/DeathOverlay/Center/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.14, 0.14, 1)
+theme_override_colors/font_outline_color = Color(0.12, 0.02, 0.02, 1)
+theme_override_colors/font_shadow_color = Color(0.0, 0.0, 0.0, 0.95)
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 6
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 76
+text = "YOU DIED"
+horizontal_alignment = 1
+
+[node name="ButtonRow" type="HBoxContainer" parent="LobbyUI/DeathOverlay/Center/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="RespawnButton" type="Button" parent="LobbyUI/DeathOverlay/Center/VBox/ButtonRow"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.99, 0.93, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_primary")
+theme_override_styles/hover = SubResource("StyleBox_primary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_primary")
+text = "RESPAWN"
+
+[node name="DeathMenuButton" type="Button" parent="LobbyUI/DeathOverlay/Center/VBox/ButtonRow"]
+custom_minimum_size = Vector2(180, 48)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 18
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_secondary")
+text = "MAIN MENU"
+
+[node name="PauseOverlay" type="ColorRect" parent="LobbyUI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.05, 0.04, 0.03, 0.62)
+
+[node name="Center" type="CenterContainer" parent="LobbyUI/PauseOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Panel" type="PanelContainer" parent="LobbyUI/PauseOverlay/Center"]
+custom_minimum_size = Vector2(390, 0)
+layout_mode = 2
+theme_override_styles/panel = SubResource("StyleBox_sidebar")
+
+[node name="Margin" type="MarginContainer" parent="LobbyUI/PauseOverlay/Center/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 22
+
+[node name="VBox" type="VBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PauseTitle" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.48, 1)
+theme_override_colors/font_outline_color = Color(0.16, 0.09, 0.03, 1)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 28
+text = "PAUSED"
+horizontal_alignment = 1
+
+[node name="PauseMain" type="VBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ResumeButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.99, 0.93, 1)
+theme_override_font_sizes/font_size = 16
+theme_override_styles/normal = SubResource("StyleBox_primary")
+theme_override_styles/hover = SubResource("StyleBox_primary_hover")
+theme_override_styles/pressed = SubResource("StyleBox_primary")
+text = "RESUME GAME"
+
+[node name="InventoryButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "INVENTORY (POUCH)"
+
+[node name="EquipmentButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "EQUIPMENT"
+
+[node name="PauseOptionsButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "OPTIONS"
+
+[node name="QuitSessionButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.93, 0.80, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "QUIT SESSION"
+
+[node name="QuitDesktopButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.72, 0.68, 1)
+theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "QUIT TO DESKTOP"
+
+[node name="PauseOptions" type="VBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="PauseGrassRow" type="HBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PauseGrassLabel" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions/PauseGrassRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.90, 0.78, 1)
+text = "GRASS LOD:"
+
+[node name="PauseGrassSelect" type="OptionButton" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions/PauseGrassRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PauseGraphicsRow" type="HBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="PauseGraphicsLabel" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions/PauseGraphicsRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.94, 0.90, 0.78, 1)
+text = "GRAPHICS:"
+
+[node name="PauseGraphicsSelect" type="OptionButton" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions/PauseGraphicsRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="PauseOptionsBackButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "←  BACK"
+
+[node name="PauseInventory" type="VBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="InvHeader" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseInventory"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 17
+text = "LOOT POUCH — INVENTORY"
+horizontal_alignment = 1
+
+[node name="InvScroll" type="ScrollContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseInventory"]
+custom_minimum_size = Vector2(340, 260)
+layout_mode = 2
+
+[node name="InvList" type="VBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseInventory/InvScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="InvBackButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseInventory"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "←  BACK"
+
+[node name="PauseEquipment" type="VBoxContainer" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox"]
+visible = false
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="EquipHeader" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseEquipment"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.88, 0.48, 1)
+theme_override_font_sizes/font_size = 17
+text = "EQUIPPED GEAR"
+horizontal_alignment = 1
+
+[node name="EquipWeaponLabel" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseEquipment"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.94, 0.82, 1)
+theme_override_font_sizes/font_size = 14
+text = "Weapon: —"
+autowrap_mode = 2
+
+[node name="EquipArmorLabel" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseEquipment"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.92, 0.98, 1)
+theme_override_font_sizes/font_size = 14
+text = "Armor: —"
+autowrap_mode = 2
+
+[node name="EquipStatsLabel" type="Label" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseEquipment"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.76, 0.94, 0.76, 1)
+theme_override_font_sizes/font_size = 13
+text = "Stats: —"
+autowrap_mode = 2
+
+[node name="EquipBackButton" type="Button" parent="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseEquipment"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92, 0.86, 0.72, 1)
+theme_override_styles/normal = SubResource("StyleBox_secondary")
+theme_override_styles/hover = SubResource("StyleBox_secondary_hover")
+text = "←  BACK"
+
+[node name="SoulsBox" type="PanelContainer" parent="LobbyUI"]
+visible = false
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = -64.0
+offset_right = 216.0
+offset_bottom = -20.0
+grow_vertical = 0
+mouse_filter = 2
+theme_override_styles/panel = SubResource("StyleBox_flask_box")
+
+[node name="SoulsLabel" type="Label" parent="LobbyUI/SoulsBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.90, 0.56, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.05, 0.02, 0.95)
+theme_override_constants/outline_size = 3
+theme_override_font_sizes/font_size = 18
+text = "✦  SOULS: 0"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="BossHud" type="VBoxContainer" parent="LobbyUI"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -280.0
+offset_top = -102.0
+offset_right = 280.0
+offset_bottom = -42.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="BossNameLabel" type="Label" parent="LobbyUI/BossHud"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.98, 0.90, 0.72, 1)
+theme_override_colors/font_outline_color = Color(0.06, 0.03, 0.02, 0.96)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 22
+text = "BOSS"
+horizontal_alignment = 1
+
+[node name="BossHpBar" type="ProgressBar" parent="LobbyUI/BossHud"]
+custom_minimum_size = Vector2(560, 18)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("StyleBox_hp_bg")
+theme_override_styles/fill = SubResource("StyleBox_hp_fill")
+value = 100.0
+show_percentage = false
+
+[node name="ToastLabel" type="Label" parent="LobbyUI"]
+visible = false
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -320.0
+offset_top = -152.0
+offset_right = 320.0
+offset_bottom = -114.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+theme_override_colors/font_color = Color(1.0, 0.92, 0.54, 1)
+theme_override_colors/font_outline_color = Color(0.08, 0.05, 0.02, 0.95)
+theme_override_constants/outline_size = 5
+theme_override_font_sizes/font_size = 18
+text = ""
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="LoadingOverlay" type="ColorRect" parent="LobbyUI"]
+visible = false
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.08, 0.06, 0.05, 0.98)
+
+[node name="Center" type="CenterContainer" parent="LobbyUI/LoadingOverlay"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="VBox" type="VBoxContainer" parent="LobbyUI/LoadingOverlay/Center"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="LoadingLabel" type="Label" parent="LobbyUI/LoadingOverlay/Center/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(1.0, 0.90, 0.56, 1)
+theme_override_font_sizes/font_size = 24
+text = "Loading..."
+horizontal_alignment = 1
+
+[node name="LoadingBar" type="ProgressBar" parent="LobbyUI/LoadingOverlay/Center/VBox"]
+custom_minimum_size = Vector2(360, 22)
+layout_mode = 2
+theme_override_styles/background = SubResource("StyleBox_hp_bg")
+theme_override_styles/fill = SubResource("StyleBox_loading_fill")
+value = 0.0
+show_percentage = false
+
+[connection signal="pressed" from="LobbyUI/DeathOverlay/Center/VBox/ButtonRow/RespawnButton" to="NetworkManager" method="respawn_player"]
+[connection signal="pressed" from="LobbyUI/DeathOverlay/Center/VBox/ButtonRow/DeathMenuButton" to="NetworkManager" method="return_to_main_menu"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain/ResumeButton" to="NetworkManager" method="resume_game"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain/InventoryButton" to="NetworkManager" method="show_pause_inventory"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain/EquipmentButton" to="NetworkManager" method="show_pause_equipment"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain/PauseOptionsButton" to="NetworkManager" method="show_pause_options"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain/QuitSessionButton" to="NetworkManager" method="quit_session"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseMain/QuitDesktopButton" to="NetworkManager" method="quit_game"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseOptions/PauseOptionsBackButton" to="NetworkManager" method="show_pause_main"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseInventory/InvBackButton" to="NetworkManager" method="show_pause_main"]
+[connection signal="pressed" from="LobbyUI/PauseOverlay/Center/Panel/Margin/VBox/PauseEquipment/EquipBackButton" to="NetworkManager" method="show_pause_main"]
+
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/PlaySoloButton" to="NetworkManager" method="open_solo_skin_select"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/CoopButton" to="NetworkManager" method="show_coop_menu"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/SkinsButton" to="NetworkManager" method="show_skins_menu"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/ControlsButton" to="NetworkManager" method="show_controls_menu"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/ControlsPanel/ControlsResetButton" to="NetworkManager" method="reset_joy_binds"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/ControlsPanel/ControlsBackButton" to="NetworkManager" method="show_main_menu"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/MainButtons/ExitButton" to="NetworkManager" method="quit_game"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel/HostButton" to="NetworkManager" method="open_host_skin_select"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel/JoinButton" to="NetworkManager" method="open_join_skin_select"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/CoopPanel/CoopBackButton" to="NetworkManager" method="show_main_menu"]
+[connection signal="pressed" from="LobbyUI/MenuRoot/Sidebar/Margin/VBox/SkinsPanel/SkinsBackButton" to="NetworkManager" method="_on_skins_back_pressed"]
