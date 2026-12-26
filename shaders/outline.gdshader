@@ -1,16 +1,18 @@
 shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled, depth_draw_never, depth_test_disabled;
 
+// Stylized 3D cinematic post-process filter (replaces harsh cartoon outlines):
+// split-toned warm-sun / cool-shadow grading, subtle micro-contrast, and soft vignette.
+uniform sampler2D screen_texture : hint_screen_texture, filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_disable;
-uniform sampler2D normal_roughness_texture : hint_normal_roughness_texture, filter_nearest, repeat_disable;
 
-uniform vec3 outline_color : source_color = vec3(0.58, 0.62, 0.68);
-uniform float outline_alpha : hint_range(0.0, 1.0) = 0.20;
-uniform float outline_thickness : hint_range(0.5, 3.0) = 1.0;
-uniform float depth_threshold : hint_range(0.001, 0.5) = 0.085;
-uniform float normal_threshold : hint_range(0.05, 1.5) = 1.25;
-uniform float fade_start : hint_range(5.0, 300.0) = 16.0;
-uniform float max_distance : hint_range(10.0, 600.0) = 42.0;
+uniform float saturation : hint_range(0.5, 1.4) = 1.0;
+uniform float contrast : hint_range(0.8, 1.4) = 1.0;
+uniform float brightness : hint_range(0.6, 1.2) = 1.0;
+uniform float vignette_strength : hint_range(0.0, 0.8) = 0.0;
+uniform vec3 shadow_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform vec3 highlight_tint : source_color = vec3(1.0, 1.0, 1.0);
+uniform float rim_ao_strength : hint_range(0.0, 0.5) = 0.0;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy, 1.0, 1.0);
@@ -24,46 +26,37 @@ float get_linear_depth(vec2 uv, mat4 inv_proj) {
 	return -view.z;
 }
 
-vec3 get_view_normal(vec2 uv) {
-	return normalize(texture(normal_roughness_texture, uv).xyz * 2.0 - 1.0);
-}
-
 void fragment() {
-	vec2 texel = (1.0 / VIEWPORT_SIZE) * outline_thickness;
 	vec2 uv = SCREEN_UV;
+	vec3 col = texture(screen_texture, uv).rgb;
 
-	vec2 uv_l = uv + vec2(-texel.x, 0.0);
-	vec2 uv_r = uv + vec2(texel.x, 0.0);
-	vec2 uv_d = uv + vec2(0.0, -texel.y);
-	vec2 uv_u = uv + vec2(0.0, texel.y);
-
+	// Soft screen-space contact depth darkening (subtle 3D separation, zero cartoon ink lines).
+	vec2 texel = 1.0 / VIEWPORT_SIZE;
 	float d_c = get_linear_depth(uv, INV_PROJECTION_MATRIX);
-	float d_l = get_linear_depth(uv_l, INV_PROJECTION_MATRIX);
-	float d_r = get_linear_depth(uv_r, INV_PROJECTION_MATRIX);
-	float d_d = get_linear_depth(uv_d, INV_PROJECTION_MATRIX);
-	float d_u = get_linear_depth(uv_u, INV_PROJECTION_MATRIX);
+	float d_l = get_linear_depth(uv + vec2(-texel.x * 1.4, 0.0), INV_PROJECTION_MATRIX);
+	float d_r = get_linear_depth(uv + vec2(texel.x * 1.4, 0.0), INV_PROJECTION_MATRIX);
+	float d_d = get_linear_depth(uv + vec2(0.0, -texel.y * 1.4), INV_PROJECTION_MATRIX);
+	float d_u = get_linear_depth(uv + vec2(0.0, texel.y * 1.4), INV_PROJECTION_MATRIX);
+	float max_n = max(max(d_l, d_r), max(d_d, d_u));
+	float contact = smoothstep(0.08, 0.35, (max_n - d_c) / max(d_c, 0.25));
+	float dist_fade = 1.0 - smoothstep(18.0, 62.0, d_c);
+	col *= (1.0 - contact * rim_ao_strength * dist_fade);
 
-	// Relative depth difference keeps line weight consistent across distances.
-	float depth_diff = (abs(d_l - d_c) + abs(d_r - d_c) + abs(d_d - d_c) + abs(d_u - d_c)) / max(d_c, 0.1);
-	float depth_edge = smoothstep(depth_threshold, depth_threshold * 2.0, depth_diff);
+	// Film-grade saturation & gentle S-curve contrast
+	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+	col = mix(vec3(luma), col, saturation);
+	col = (col - 0.5) * contrast + 0.5;
+	col = max(col, vec3(0.0)) * brightness;
 
-	// Normal discontinuity catches sharp ridges and creases on objects.
-	vec3 n_c = get_view_normal(uv);
-	vec3 n_l = get_view_normal(uv_l);
-	vec3 n_r = get_view_normal(uv_r);
-	vec3 n_d = get_view_normal(uv_d);
-	vec3 n_u = get_view_normal(uv_u);
+	// Warm sunlit highlights + cool atmospheric shadows (stylized 3D cinematic split-tone)
+	vec3 tint = mix(shadow_tint, highlight_tint, smoothstep(0.18, 0.82, luma));
+	col *= tint;
 
-	float normal_diff = length(n_l - n_c) + length(n_r - n_c) + length(n_d - n_c) + length(n_u - n_c);
-	float normal_edge = smoothstep(normal_threshold, normal_threshold * 1.8, normal_diff);
+	// Subtle soft cinematic vignette framing the center
+	vec2 centered = uv * 2.0 - 1.0;
+	float vig = 1.0 - vignette_strength * smoothstep(0.52, 1.38, length(centered));
+	col *= vig;
 
-	// Find closest depth among neighbors so silhouettes against the sky still get outlined.
-	float min_depth = min(d_c, min(min(d_l, d_r), min(d_d, d_u)));
-	float distance_fade = 1.0 - smoothstep(fade_start, max_distance, min_depth);
-
-	// Outer silhouette depth outline only — prevents sphere-by-sphere seam lines on the fox and trees.
-	float edge = depth_edge;
-
-	ALBEDO = outline_color;
-	ALPHA = edge * outline_alpha * distance_fade;
+	ALBEDO = col;
+	ALPHA = 0.0;
 }

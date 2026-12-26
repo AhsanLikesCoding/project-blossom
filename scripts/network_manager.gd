@@ -16,6 +16,12 @@ const FOX_SKIN_NAMES := [
 	"Blossom Fox",
 	"Shadow Fox",
 	"Moss Fox",
+	"Timber Wolf",
+	"Silver Direwolf",
+	"Frostfang Wolf",
+	"Crimson Alpha",
+	"Obsidian Nightwolf",
+	"Stormhowl Wolf",
 ]
 
 const FOX_SKIN_SWATCHES := [
@@ -25,6 +31,12 @@ const FOX_SKIN_SWATCHES := [
 	Color(0.97, 0.62, 0.76),
 	Color(0.18, 0.19, 0.25),
 	Color(0.30, 0.58, 0.32),
+	Color(0.42, 0.37, 0.31),
+	Color(0.68, 0.71, 0.76),
+	Color(0.56, 0.74, 0.88),
+	Color(0.52, 0.13, 0.16),
+	Color(0.14, 0.13, 0.18),
+	Color(0.28, 0.38, 0.50),
 ]
 
 @onready var _players_container: Node3D = get_node(players_path)
@@ -117,6 +129,7 @@ var _calm_player: AudioStreamPlayer = null
 var _combat_player: AudioStreamPlayer = null
 var _combat_music_blend: float = 0.0
 var _combat_linger_timer: float = 0.0
+var _enemy_sync_accum: float = 0.0
 var _toast_timer: float = 0.0
 var _displayed_hp_ratio: float = 1.0
 var _prev_pending_heal: float = 0.0
@@ -392,6 +405,11 @@ func _process(delta: float) -> void:
 		_update_boss_hud(my_fox)
 		_update_waypoint_hud(my_fox, delta)
 		_update_locator_bar(my_fox)
+		if _is_networked_peer() and multiplayer.is_server():
+			_enemy_sync_accum += delta
+			if _enemy_sync_accum >= 0.06:
+				_enemy_sync_accum = 0.0
+				_broadcast_enemies_state()
 
 
 func _setup_preview_fox() -> void:
@@ -441,6 +459,7 @@ func _setup_preview_fox() -> void:
 
 func show_main_menu() -> void:
 	_in_menu = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_rebinding_action = ""
 	if _main_buttons:
 		_main_buttons.visible = true
@@ -458,6 +477,7 @@ func show_main_menu() -> void:
 
 func show_coop_menu() -> void:
 	_in_menu = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_rebinding_action = ""
 	if _main_buttons:
 		_main_buttons.visible = false
@@ -495,6 +515,7 @@ func open_join_skin_select() -> void:
 func _open_skin_picker(mode: String) -> void:
 	_skin_select_mode = mode
 	_in_menu = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_rebinding_action = ""
 	if _main_buttons:
 		_main_buttons.visible = false
@@ -612,6 +633,7 @@ func _setup_skin_picker_ui() -> void:
 
 func show_controls_menu() -> void:
 	_in_menu = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_rebinding_action = ""
 	if _main_buttons:
 		_main_buttons.visible = false
@@ -871,6 +893,9 @@ func _unhandled_input(event: InputEvent) -> void:
 func open_pause_menu() -> void:
 	if not _pause_overlay:
 		return
+	var fox := _get_local_fox()
+	if fox and fox.has_method("cancel_mouse_orbit"):
+		fox.cancel_mouse_orbit()
 	_pause_overlay.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _is_solo:
@@ -1487,6 +1512,7 @@ func _setup_bonfire_ui() -> void:
 
 	_bonfire_overlay = ColorRect.new()
 	_bonfire_overlay.name = "BonfireOverlay"
+	_bonfire_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
 	_bonfire_overlay.anchors_preset = Control.PRESET_FULL_RECT
 	_bonfire_overlay.anchor_right = 1.0
 	_bonfire_overlay.anchor_bottom = 1.0
@@ -1620,6 +1646,7 @@ func _setup_bonfire_ui() -> void:
 	var map_script := load("res://scripts/world_map_panel.gd") as Script
 	if map_script:
 		_world_map_panel = ColorRect.new()
+		_world_map_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 		_world_map_panel.set_script(map_script)
 		_world_map_panel.travel_requested.connect(_travel_to_bonfire)
 		_world_map_panel.waypoint_set.connect(_on_waypoint_set)
@@ -1631,6 +1658,9 @@ func _setup_bonfire_ui() -> void:
 func open_bonfire_menu(bf: Node3D) -> void:
 	if not _bonfire_overlay:
 		return
+	var fox := _get_local_fox()
+	if fox and fox.has_method("cancel_mouse_orbit"):
+		fox.cancel_mouse_orbit()
 	_current_bonfire = bf
 	_bonfire_overlay.visible = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -1710,9 +1740,11 @@ func open_world_map_standalone() -> void:
 	if not _world_map_panel:
 		return
 	_map_standalone_mode = true
+	var fox := _get_local_fox()
+	if fox and fox.has_method("cancel_mouse_orbit"):
+		fox.cancel_mouse_orbit()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var terrain := get_node_or_null("../Terrain")
-	var fox := _get_local_fox()
 	var p_pos := fox.global_position if fox else Vector3.ZERO
 	_world_map_panel.sync_waypoint(_waypoint_active, _waypoint_xz, _waypoint_label)
 	_world_map_panel.open_map(terrain, _current_bonfire, p_pos, true)
@@ -2225,6 +2257,195 @@ func _rpc_register_skin(skin_id: int) -> void:
 	for pid in _peer_skins.keys():
 		if pid != sender_id:
 			_rpc_apply_skin.rpc_id(sender_id, pid, int(_peer_skins[pid]))
+	# Send full enemy/boss spawn snapshot + bonfires + opened chests + player gear to joining client!
+	_send_world_sync_to_peer(sender_id)
+	for pnode in _players_container.get_children():
+		if pnode.has_method("_broadcast_appearance"):
+			pnode._broadcast_appearance()
+
+
+func _send_world_sync_to_peer(peer_id: int) -> void:
+	var enemies_root := get_node_or_null("../Enemies")
+	if enemies_root:
+		var desc: Array = []
+		for e in enemies_root.get_children():
+			if not (e is Node3D):
+				continue
+			if "_dead" in e and e._dead:
+				continue
+			desc.append({
+				"name": String(e.name),
+				"pos": (e as Node3D).global_position,
+				"scale": (e as Node3D).scale.x,
+				"hp": float(e.health),
+				"max_hp": float(e.max_health),
+				"is_boss": bool(e.is_boss) if "is_boss" in e else false,
+				"title": String(e.boss_title) if "boss_title" in e else "",
+				"souls": int(e.souls_reward) if "souls_reward" in e else 120,
+				"drop": String(e.guaranteed_drop) if "guaranteed_drop" in e else "",
+			})
+		_rpc_sync_enemies_spawn.rpc_id(peer_id, desc)
+
+	var lit_ids: Array = []
+	var unlocked_ids: Array = []
+	for bf in get_tree().get_nodes_in_group("bonfires"):
+		if bf.has_method("is_lit") and bf.is_lit():
+			lit_ids.append(String(bf.bonfire_id))
+		if bf.has_method("is_unlocked") and bf.is_unlocked():
+			unlocked_ids.append(String(bf.bonfire_id))
+	var opened_chests: Array = []
+	for ch in get_tree().get_nodes_in_group("loot_chests"):
+		if ch.has_method("is_opened") and ch.is_opened():
+			opened_chests.append(String(ch.name))
+	_rpc_sync_world_state.rpc_id(peer_id, lit_ids, unlocked_ids, opened_chests)
+
+
+func _broadcast_enemies_state() -> void:
+	var enemies_root := get_node_or_null("../Enemies")
+	if not enemies_root:
+		return
+	var states: Array = []
+	for e in enemies_root.get_children():
+		if not (e is Node3D):
+			continue
+		var vis := (e as Node3D).get_node_or_null("Visual") as Node3D
+		states.append([
+			String(e.name),
+			(e as Node3D).global_position,
+			vis.rotation.y if vis else 0.0,
+			float(e.health) if "health" in e else 0.0,
+			bool(e._attacking) if "_attacking" in e else false,
+			(float(e._stagger_timer) > 0.0) if "_stagger_timer" in e else false,
+			bool(e._dead) if "_dead" in e else false,
+		])
+	if not states.is_empty():
+		_rpc_sync_enemies_state.rpc(states)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_enemies_spawn(desc_list: Array) -> void:
+	var existing := get_node_or_null("../Enemies")
+	if existing:
+		get_parent().remove_child(existing)
+		existing.queue_free()
+	var enemies_root := Node3D.new()
+	enemies_root.name = "Enemies"
+	get_parent().add_child(enemies_root)
+	for d in desc_list:
+		var enemy := enemy_fox_scene.instantiate() as CharacterBody3D
+		enemy.name = String(d["name"])
+		enemy.position = d["pos"]
+		enemy.scale = Vector3.ONE * float(d["scale"])
+		enemy.max_health = float(d["max_hp"])
+		enemy.is_boss = bool(d["is_boss"])
+		enemy.boss_title = String(d["title"])
+		enemy.souls_reward = int(d["souls"])
+		enemy.guaranteed_drop = String(d["drop"])
+		enemies_root.add_child(enemy)
+		enemy.health = float(d["hp"])
+		if enemy.has_method("set_remote_puppet"):
+			enemy.set_remote_puppet(true)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_sync_enemies_state(states: Array) -> void:
+	var enemies_root := get_node_or_null("../Enemies")
+	if not enemies_root:
+		return
+	for st in states:
+		var enemy := enemies_root.get_node_or_null(String(st[0]))
+		if enemy and enemy.has_method("apply_net_state"):
+			enemy.apply_net_state(st[1], float(st[2]), float(st[3]), bool(st[4]), bool(st[5]), bool(st[6]))
+
+
+func request_enemy_hit(enemy_name: String, damage: float, kb_dir: Vector3) -> void:
+	if _is_networked_peer() and not multiplayer.is_server():
+		_rpc_enemy_hit.rpc_id(1, enemy_name, damage, kb_dir)
+
+
+@rpc("any_peer", "reliable")
+func _rpc_enemy_hit(enemy_name: String, damage: float, kb_dir: Vector3) -> void:
+	if not multiplayer.is_server():
+		return
+	var enemies_root := get_node_or_null("../Enemies")
+	if not enemies_root:
+		return
+	var enemy := enemies_root.get_node_or_null(enemy_name)
+	if enemy and enemy.has_method("take_damage"):
+		enemy.take_damage(clampf(damage, 0.0, 260.0), kb_dir)
+
+
+func broadcast_enemy_killed(enemy_name: String, is_boss: bool, souls_reward: int, drop_id: String) -> void:
+	if _is_networked_peer() and multiplayer.is_server():
+		_rpc_enemy_killed.rpc(enemy_name, is_boss, souls_reward, drop_id)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_enemy_killed(enemy_name: String, is_boss: bool, souls_reward: int, drop_id: String) -> void:
+	var my_fox := _get_local_fox()
+	if my_fox and my_fox.has_method("add_souls"):
+		my_fox.add_souls(souls_reward)
+	if is_boss:
+		if drop_id != "" and my_fox and my_fox.has_method("add_loot"):
+			my_fox.add_loot(drop_id)
+		for bf in get_tree().get_nodes_in_group("bonfires"):
+			if "boss_lock_id" in bf and String(bf.boss_lock_id) == enemy_name:
+				if bf.has_method("force_unlock_visual"):
+					bf.force_unlock_visual()
+				_show_toast("BONFIRE UNLOCKED: %s" % String(bf.display_name), 3.6)
+
+
+func notify_bonfire_lit(bonfire_id: String) -> void:
+	if not _is_networked_peer():
+		return
+	if multiplayer.is_server():
+		_rpc_bonfire_lit.rpc(bonfire_id)
+	else:
+		_rpc_bonfire_lit.rpc_id(1, bonfire_id)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_bonfire_lit(bonfire_id: String) -> void:
+	for bf in get_tree().get_nodes_in_group("bonfires"):
+		if "bonfire_id" in bf and String(bf.bonfire_id) == bonfire_id:
+			if bf.has_method("force_light_visual"):
+				bf.force_light_visual()
+			break
+	if multiplayer.is_server() and multiplayer.get_remote_sender_id() != 0 and multiplayer.get_remote_sender_id() != 1:
+		_rpc_bonfire_lit.rpc(bonfire_id)
+
+
+func notify_chest_opened(chest_name: String) -> void:
+	if not _is_networked_peer():
+		return
+	if multiplayer.is_server():
+		_rpc_chest_opened.rpc(chest_name)
+	else:
+		_rpc_chest_opened.rpc_id(1, chest_name)
+
+
+@rpc("any_peer", "call_local", "reliable")
+func _rpc_chest_opened(chest_name: String) -> void:
+	for ch in get_tree().get_nodes_in_group("loot_chests"):
+		if String(ch.name) == chest_name:
+			if ch.has_method("force_open_visual"):
+				ch.force_open_visual()
+			break
+	if multiplayer.is_server() and multiplayer.get_remote_sender_id() != 0 and multiplayer.get_remote_sender_id() != 1:
+		_rpc_chest_opened.rpc(chest_name)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_world_state(lit_ids: Array, unlocked_ids: Array, opened_chests: Array) -> void:
+	for bf in get_tree().get_nodes_in_group("bonfires"):
+		var bid := String(bf.bonfire_id) if "bonfire_id" in bf else ""
+		if unlocked_ids.has(bid) and bf.has_method("force_unlock_visual"):
+			bf.force_unlock_visual()
+		if lit_ids.has(bid) and bf.has_method("force_light_visual"):
+			bf.force_light_visual()
+	for ch in get_tree().get_nodes_in_group("loot_chests"):
+		if opened_chests.has(String(ch.name)) and ch.has_method("force_open_visual"):
+			ch.force_open_visual()
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2275,6 +2496,7 @@ func _on_connection_failed() -> void:
 func _spawn_enemies() -> void:
 	var existing := get_node_or_null("../Enemies")
 	if existing:
+		get_parent().remove_child(existing)
 		existing.queue_free()
 	var enemies_root := Node3D.new()
 	enemies_root.name = "Enemies"

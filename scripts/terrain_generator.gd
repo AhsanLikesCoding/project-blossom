@@ -12,24 +12,24 @@ extends Node3D
 @export var seed_value: int = 42
 
 @export_group("Grass")
-@export_range(0.5, 5.0, 0.05) var grass_spacing: float = 2.05
+@export_range(0.5, 5.0, 0.05) var grass_spacing: float = 1.56
 @export_range(1, 16, 1) var grass_blades_per_tuft: int = 12
-@export var grass_blade_height: float = 0.92
-@export var grass_blade_width: float = 0.22
+@export var grass_blade_height: float = 1.08
+@export var grass_blade_width: float = 0.28
 @export_range(0.0, 1.0) var min_slope_normal_y: float = 0.80
-@export_range(0.0, 1.0) var wind_strength: float = 0.18
-@export_range(0.0, 5.0) var wind_speed: float = 1.4
+@export_range(0.0, 1.0) var wind_strength: float = 0.30
+@export_range(0.0, 5.0) var wind_speed: float = 1.65
 @export_enum("Close", "Far", "Too Far") var grass_lod_mode: int = 1
 @export var grass_fade_start: float = 42.0
 @export var grass_fade_end: float = 78.0
 @export_range(2, 16, 1) var grass_chunks_per_side: int = 12
 
 @export_group("Trees")
-@export_range(0, 1500, 10) var tree_count: int = 960
+@export_range(0, 3000, 10) var tree_count: int = 1650
 @export var tree_clearing_radius: float = 13.0
-@export var min_tree_spacing: float = 7.4
-@export_range(0.0, 1.0) var blossom_chance: float = 0.30
-@export_range(0.0, 1.0) var pine_chance: float = 0.28
+@export var min_tree_spacing: float = 5.6
+@export_range(0.0, 1.0) var blossom_chance: float = 0.0
+@export_range(0.0, 1.0) var pine_chance: float = 0.14
 @export var tree_lod_distance: float = 115.0
 @export var tree_max_distance: float = 480.0
 
@@ -45,6 +45,8 @@ extends Node3D
 const TERRAIN_SHADER: Shader = preload("res://shaders/terrain.gdshader")
 const GRASS_SHADER: Shader = preload("res://shaders/grass.gdshader")
 const FOLIAGE_SHADER: Shader = preload("res://shaders/foliage.gdshader")
+const STRUCTURE_SHADER: Shader = preload("res://shaders/structure_stylized.gdshader")
+const StructureBuilder = preload("res://scripts/structure_builder.gd")
 const LootChestScript = preload("res://scripts/loot_chest.gd")
 const BonfireScript = preload("res://scripts/bonfire.gd")
 
@@ -56,11 +58,48 @@ var _body: StaticBody3D
 var _heightmap: PackedFloat32Array
 var _hm_verts: int = 0
 var _hm_half: float = 0.0
+var _grass_material: ShaderMaterial = null
+var _grass_trail_pos: Vector3 = Vector3(0.0, -999.0, 0.0)
+var _grass_trail_pos2: Vector3 = Vector3(0.0, -999.0, 0.0)
 var _hm_step: float = 1.0
 
 
 func _ready() -> void:
 	generate()
+
+
+func _process(delta: float) -> void:
+	if not _grass_material:
+		return
+	var players_node := get_parent().get_node_or_null("Players") if get_parent() else null
+	var pts: Array[Vector3] = [
+		Vector3(0.0, -999.0, 0.0),
+		Vector3(0.0, -999.0, 0.0),
+		Vector3(0.0, -999.0, 0.0),
+		Vector3(0.0, -999.0, 0.0),
+	]
+	if players_node and players_node.get_child_count() > 0:
+		var local_player: Node3D = null
+		var my_id := multiplayer.get_unique_id() if (multiplayer.has_multiplayer_peer() and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer)) else 1
+		local_player = players_node.get_node_or_null(str(my_id)) as Node3D
+		if not local_player:
+			local_player = players_node.get_child(0) as Node3D
+		var p0 := local_player.global_position
+		pts[0] = p0
+		if _grass_trail_pos.y < -500.0 or _grass_trail_pos.distance_to(p0) > 12.0:
+			_grass_trail_pos = p0
+			_grass_trail_pos2 = p0
+		else:
+			# Two gentle lag points behind your paws so bent grass visibly springs back upright!
+			_grass_trail_pos = _grass_trail_pos.lerp(p0, clampf(4.8 * delta, 0.0, 1.0))
+			_grass_trail_pos2 = _grass_trail_pos2.lerp(_grass_trail_pos, clampf(3.2 * delta, 0.0, 1.0))
+		pts[1] = _grass_trail_pos
+		pts[2] = _grass_trail_pos2
+		for ch in players_node.get_children():
+			if ch != local_player and ch is Node3D:
+				pts[3] = (ch as Node3D).global_position
+				break
+	_grass_material.set_shader_parameter("trampler_pos", pts)
 
 
 func generate() -> void:
@@ -346,6 +385,27 @@ func set_grass_lod(mode: int) -> void:
 			mmi.visibility_range_end = lod1_end
 
 
+func _seg_dist_2d(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var denom := maxf(ab.dot(ab), 0.0001)
+	var t := clampf((p - a).dot(ab) / denom, 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+func _path_distance(x: float, z: float) -> float:
+	var wp := Vector2(x + sin(z * 0.045) * 4.2, z + cos(x * 0.045) * 4.2)
+	var d := 9999.0
+	d = minf(d, _seg_dist_2d(wp, Vector2(0.0, 0.0), Vector2(6.0, -8.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(6.0, -8.0), Vector2(0.0, -82.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(0.0, 0.0), Vector2(95.0, -25.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(0.0, 0.0), Vector2(-105.0, 45.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(0.0, 0.0), Vector2(24.0, 56.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(24.0, 56.0), Vector2(58.0, 92.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(6.0, -8.0), Vector2(-72.0, -75.0)))
+	d = minf(d, _seg_dist_2d(wp, Vector2(95.0, -25.0), Vector2(132.0, 85.0)))
+	return d
+
+
 func _build_grass() -> void:
 	if grass_spacing <= 0.1 or grass_blades_per_tuft <= 0:
 		return
@@ -381,6 +441,8 @@ func _build_grass() -> void:
 			var normal := _get_normal(x, z)
 			if normal.y < min_slope_normal_y:
 				continue
+			if _path_distance(x, z) < 4.5:
+				continue
 
 			var y := _get_height(x, z)
 			if y > 36.0:
@@ -414,6 +476,13 @@ func _build_grass() -> void:
 	grass_material.set_shader_parameter("wind_speed", wind_speed)
 	grass_material.set_shader_parameter("fade_start", grass_fade_start)
 	grass_material.set_shader_parameter("fade_end", grass_fade_end)
+	grass_material.set_shader_parameter("trampler_pos", [
+		Vector3(0.0, -999.0, 0.0),
+		Vector3(0.0, -999.0, 0.0),
+		Vector3(0.0, -999.0, 0.0),
+		Vector3(0.0, -999.0, 0.0),
+	])
+	_grass_material = grass_material
 
 	# LOD 0: full 12-blade fanning grass-bush clumps near the player.
 	var hi_mesh := _build_grass_tuft_mesh(grass_blades_per_tuft, 3)
@@ -498,6 +567,8 @@ func _build_grass() -> void:
 					continue
 				if _get_normal(fx, fz).y < min_slope_normal_y:
 					continue
+				if _path_distance(fx, fz) < 4.4:
+					continue
 				var fy := _get_height(fx, fz)
 				if fy > 36.0:
 					continue
@@ -549,6 +620,8 @@ func _build_trees() -> void:
 	var clearing_sq := tree_clearing_radius * tree_clearing_radius
 
 	var placed_positions: Array[Vector2] = []
+	var oak_trunk_transforms: Array[Transform3D] = []
+	var pine_trunk_transforms: Array[Transform3D] = []
 	var trunk_transforms: Array[Transform3D] = []
 	var green_puff_transforms: Array[Transform3D] = []
 	var blossom_puff_transforms: Array[Transform3D] = []
@@ -564,8 +637,20 @@ func _build_trees() -> void:
 	trunk_shape.radius = 0.42
 	trunk_shape.height = 3.2
 
-	var max_attempts := tree_count * 14
+	var max_attempts := tree_count * 12
 	var attempts := 0
+	var grid_buckets: Dictionary = {}
+	var cell_size := maxf(min_tree_spacing, 1.0)
+	var landmark_clearings := [
+		Vector3(0.0, -95.0, 23.0),     # Royal Castle
+		Vector3(95.0, -25.0, 18.0),    # East Outpost
+		Vector3(-105.0, 45.0, 18.0),   # West Outpost
+		Vector3(-72.0, -88.0, 15.0),   # North Graveyard
+		Vector3(58.0, 92.0, 15.0),     # South Graveyard
+		Vector3(132.0, 85.0, 15.0),    # East Graveyard
+		Vector3(6.0, -8.0, 6.0),       # Meadow Shrine bonfire
+		Vector3(24.0, 56.0, 6.0),      # Crossroads bonfire
+	]
 
 	while placed_positions.size() < tree_count and attempts < max_attempts:
 		attempts += 1
@@ -573,6 +658,19 @@ func _build_trees() -> void:
 		var z := rng.randf_range(-half, half)
 
 		if x * x + z * z < clearing_sq:
+			continue
+
+		var pos2 := Vector2(x, z)
+		var in_landmark := false
+		if _path_distance(x, z) < 6.8:
+			in_landmark = true
+		for lc in landmark_clearings:
+			var dx: float = x - lc.x
+			var dz: float = z - lc.y
+			if dx * dx + dz * dz < lc.z * lc.z:
+				in_landmark = true
+				break
+		if in_landmark:
 			continue
 
 		var normal := _get_normal(x, z)
@@ -583,20 +681,34 @@ func _build_trees() -> void:
 		if y > 40.0:
 			continue
 
-		var pos2 := Vector2(x, z)
+		var cx := int(floor(x / cell_size))
+		var cz := int(floor(z / cell_size))
 		var too_close := false
-		for other in placed_positions:
-			if pos2.distance_squared_to(other) < min_spacing_sq:
-				too_close = true
+		for ox in [-1, 0, 1]:
+			for oz in [-1, 0, 1]:
+				var key := Vector2i(cx + ox, cz + oz)
+				if not grid_buckets.has(key):
+					continue
+				for other in grid_buckets[key]:
+					if pos2.distance_squared_to(other) < min_spacing_sq:
+						too_close = true
+						break
+				if too_close:
+					break
+			if too_close:
 				break
 		if too_close:
 			continue
 
+		var my_key := Vector2i(cx, cz)
+		if not grid_buckets.has(my_key):
+			grid_buckets[my_key] = []
+		grid_buckets[my_key].append(pos2)
 		placed_positions.append(pos2)
 		var scale := rng.randf_range(0.85, 1.50)
 		var yaw := rng.randf_range(0.0, TAU)
 		var tree_basis := Basis(Vector3.UP, yaw).scaled(Vector3(scale, scale, scale))
-		var tree_origin := Vector3(x, y - 0.15, z)
+		var tree_origin := Vector3(x, y - 0.30, z)
 		var tree_xf := Transform3D(tree_basis, tree_origin)
 
 		trunk_transforms.append(tree_xf)
@@ -612,50 +724,51 @@ func _build_trees() -> void:
 		var roll := rng.randf()
 		var use_pine := (y > 24.0) or (roll < pine_chance)
 		if use_pine:
+			pine_trunk_transforms.append(tree_xf)
 			# Single continuous smooth sculpted pine crown (zero colliding tiers).
 			pine_tier_transforms.append(tree_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 4.15, 0.0)))
 		else:
-			var target_puffs := blossom_puff_transforms if roll < (pine_chance + blossom_chance) else green_puff_transforms
-			# Single continuous smooth sculpted canopy crown (zero intersecting clusters).
-			target_puffs.append(tree_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 4.25, 0.0)))
+			oak_trunk_transforms.append(tree_xf)
+			var target_puffs := blossom_puff_transforms if roll < (pine_chance + 0.38) else green_puff_transforms
+			# Broad lush clustered canopy resting directly atop the spreading boughs!
+			target_puffs.append(tree_xf * Transform3D(Basis.IDENTITY, Vector3(0.0, 3.65, 0.0)))
 
-	if not trunk_transforms.is_empty():
-		var trunk_hi := CylinderMesh.new()
-		trunk_hi.top_radius = 0.22
-		trunk_hi.bottom_radius = 0.44
-		trunk_hi.height = 3.6
-		trunk_hi.radial_segments = 6
-		var trunk_lo := CylinderMesh.new()
-		trunk_lo.top_radius = 0.22
-		trunk_lo.bottom_radius = 0.44
-		trunk_lo.height = 3.6
-		trunk_lo.radial_segments = 4
-		var trunk_mat := StandardMaterial3D.new()
-		trunk_mat.albedo_color = Color(0.42, 0.28, 0.18)
-		trunk_mat.roughness = 0.92
-		_add_chunked_lod_multimesh(trees_root, "Trunks", trunk_hi, trunk_lo, trunk_mat, trunk_transforms, Vector3(0.0, 1.8, 0.0), 4, tree_lod_distance, tree_max_distance)
+	var trunk_mat := StandardMaterial3D.new()
+	trunk_mat.albedo_color = Color(0.46, 0.34, 0.24)
+	trunk_mat.roughness = 0.94
+
+	if not oak_trunk_transforms.is_empty():
+		var oak_trunk_hi := _build_oak_trunk_mesh(7)
+		var oak_trunk_lo := _build_oak_trunk_mesh(4)
+		_add_chunked_lod_multimesh(trees_root, "OakTrunks", oak_trunk_hi, oak_trunk_lo, trunk_mat, oak_trunk_transforms, Vector3.ZERO, 4, tree_lod_distance, tree_max_distance)
+
+	if not pine_trunk_transforms.is_empty():
+		var pine_trunk_hi := _build_pine_trunk_mesh(6)
+		var pine_trunk_lo := _build_pine_trunk_mesh(4)
+		_add_chunked_lod_multimesh(trees_root, "PineTrunks", pine_trunk_hi, pine_trunk_lo, trunk_mat, pine_trunk_transforms, Vector3.ZERO, 4, tree_lod_distance, tree_max_distance)
 
 	if not green_puff_transforms.is_empty():
-		var leaf_hi := _build_leafy_oak_crown(2.25, 1.92, 101, 56, 2)
-		var leaf_lo := _build_leafy_oak_crown(2.25, 1.92, 101, 14, 1)
+		var leaf_hi := _build_billow_oak_crown(2.75, 2.15, 101, 26, 7)
+		var leaf_lo := _build_billow_oak_crown(2.75, 2.15, 101, 10, 5)
 		var green_mat := ShaderMaterial.new()
 		green_mat.shader = FOLIAGE_SHADER
-		green_mat.set_shader_parameter("shadow_color", Color(0.11, 0.27, 0.11))
-		green_mat.set_shader_parameter("base_color", Color(0.25, 0.55, 0.19))
-		green_mat.set_shader_parameter("sun_color", Color(0.49, 0.78, 0.28))
-		green_mat.set_shader_parameter("translucency", 0.38)
+		green_mat.set_shader_parameter("shadow_color", Color(0.15, 0.31, 0.09))
+		green_mat.set_shader_parameter("base_color", Color(0.36, 0.58, 0.14))
+		green_mat.set_shader_parameter("sun_color", Color(0.66, 0.83, 0.23))
+		green_mat.set_shader_parameter("translucency", 0.42)
 		_add_chunked_lod_multimesh(trees_root, "GreenCanopies", leaf_hi, leaf_lo, green_mat, green_puff_transforms, Vector3.ZERO, 6, tree_lod_distance, tree_max_distance)
 
 	if not blossom_puff_transforms.is_empty():
-		var blossom_hi := _build_leafy_oak_crown(2.30, 1.86, 202, 48, 2)
-		var blossom_lo := _build_leafy_oak_crown(2.30, 1.86, 202, 12, 1)
-		var blossom_mat := ShaderMaterial.new()
-		blossom_mat.shader = FOLIAGE_SHADER
-		blossom_mat.set_shader_parameter("shadow_color", Color(0.66, 0.34, 0.50))
-		blossom_mat.set_shader_parameter("base_color", Color(0.96, 0.64, 0.78))
-		blossom_mat.set_shader_parameter("sun_color", Color(1.0, 0.86, 0.92))
-		blossom_mat.set_shader_parameter("translucency", 0.44)
-		_add_chunked_lod_multimesh(trees_root, "BlossomCanopies", blossom_hi, blossom_lo, blossom_mat, blossom_puff_transforms, Vector3.ZERO, 6, tree_lod_distance, tree_max_distance)
+		# Warm sunlit yellow-green oak variation (zero pink blossom trees!)
+		var alt_hi := _build_billow_oak_crown(2.85, 2.08, 202, 26, 7)
+		var alt_lo := _build_billow_oak_crown(2.85, 2.08, 202, 10, 5)
+		var alt_mat := ShaderMaterial.new()
+		alt_mat.shader = FOLIAGE_SHADER
+		alt_mat.set_shader_parameter("shadow_color", Color(0.18, 0.35, 0.10))
+		alt_mat.set_shader_parameter("base_color", Color(0.42, 0.64, 0.16))
+		alt_mat.set_shader_parameter("sun_color", Color(0.74, 0.88, 0.26))
+		alt_mat.set_shader_parameter("translucency", 0.46)
+		_add_chunked_lod_multimesh(trees_root, "SunlitOakCanopies", alt_hi, alt_lo, alt_mat, blossom_puff_transforms, Vector3.ZERO, 6, tree_lod_distance, tree_max_distance)
 
 	if not pine_tier_transforms.is_empty():
 		var cone_hi := _build_smooth_pine_crown(2.15, 4.9, 18)
@@ -671,6 +784,197 @@ func _build_trees() -> void:
 
 	trees_root.add_child(tree_body)
 	add_child(trees_root)
+
+
+func _add_branch_tube(st: SurfaceTool, pts: Array[Vector3], radii: Array[float], sides: int) -> void:
+	var rings: Array = []
+	for i in range(pts.size()):
+		var p: Vector3 = pts[i]
+		var r: float = radii[i]
+		var tangent: Vector3
+		if i == 0:
+			tangent = (pts[1] - pts[0]).normalized()
+		elif i == pts.size() - 1:
+			tangent = (pts[i] - pts[i - 1]).normalized()
+		else:
+			tangent = (pts[i + 1] - pts[i - 1]).normalized()
+		var up_ref := Vector3.FORWARD if absf(tangent.y) > 0.92 else Vector3.UP
+		var right := tangent.cross(up_ref).normalized()
+		var fwd := right.cross(tangent).normalized()
+		var ring: Array = []
+		for k in range(sides):
+			var a := (TAU / float(sides)) * float(k)
+			var n := (right * cos(a) + fwd * sin(a)).normalized()
+			ring.append([p + n * r, n])
+		rings.append(ring)
+
+	for i in range(rings.size() - 1):
+		var r0: Array = rings[i]
+		var r1: Array = rings[i + 1]
+		for k in range(sides):
+			var kn := (k + 1) % sides
+			var p0: Vector3 = r0[k][0]
+			var n0: Vector3 = r0[k][1]
+			var p1: Vector3 = r0[kn][0]
+			var n1: Vector3 = r0[kn][1]
+			var p2: Vector3 = r1[kn][0]
+			var n2: Vector3 = r1[kn][1]
+			var p3: Vector3 = r1[k][0]
+			var n3: Vector3 = r1[k][1]
+			# Godot CW front-face rule: outward normal is (C - A).cross(B - A)
+			var avg_n := (n0 + n1 + n2 + n3).normalized()
+			if (p1 - p0).cross(p3 - p0).dot(avg_n) >= 0.0:
+				st.set_normal(n0); st.add_vertex(p0)
+				st.set_normal(n3); st.add_vertex(p3)
+				st.set_normal(n1); st.add_vertex(p1)
+				st.set_normal(n1); st.add_vertex(p1)
+				st.set_normal(n3); st.add_vertex(p3)
+				st.set_normal(n2); st.add_vertex(p2)
+			else:
+				st.set_normal(n0); st.add_vertex(p0)
+				st.set_normal(n1); st.add_vertex(p1)
+				st.set_normal(n3); st.add_vertex(p3)
+				st.set_normal(n1); st.add_vertex(p1)
+				st.set_normal(n2); st.add_vertex(p2)
+				st.set_normal(n3); st.add_vertex(p3)
+
+
+func _build_pine_trunk_mesh(sides: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts: Array[Vector3] = [
+		Vector3(0.0, -0.35, 0.0),
+		Vector3(0.0, 1.4, 0.0),
+		Vector3(0.0, 3.2, 0.0),
+		Vector3(0.0, 4.4, 0.0),
+	]
+	var radii: Array[float] = [0.46, 0.30, 0.20, 0.10]
+	_add_branch_tube(st, pts, radii, sides)
+	return st.commit()
+
+
+func _build_oak_trunk_mesh(sides: int) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	# 1. Gracefully curving tapered main trunk
+	var trunk_pts: Array[Vector3] = [
+		Vector3(0.0, -0.25, 0.0),
+		Vector3(0.04, 0.55, 0.02),
+		Vector3(0.12, 1.35, -0.04),
+		Vector3(0.02, 2.25, -0.08),
+		Vector3(-0.04, 3.05, 0.0),
+	]
+	var trunk_radii: Array[float] = [0.68, 0.44, 0.34, 0.28, 0.18]
+	_add_branch_tube(st, trunk_pts, trunk_radii, sides)
+
+	# 2. 5 flared gnarled roots gripping the grass!
+	var root_count := 5 if sides >= 6 else 3
+	for ri in range(root_count):
+		var a := (TAU / float(root_count)) * float(ri) + 0.25
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var r_pts: Array[Vector3] = [
+			Vector3(0.0, 0.72, 0.0) + dir * 0.18,
+			Vector3(0.0, 0.26, 0.0) + dir * 0.62,
+			Vector3(0.0, -0.18, 0.0) + dir * 1.15,
+		]
+		var r_rad: Array[float] = [0.22, 0.15, 0.06]
+		_add_branch_tube(st, r_pts, r_rad, maxi(4, sides - 2))
+
+	# 3. 5 thick sweeping curved boughs fanning visibly under the lush canopy!
+	var bough_count := 5 if sides >= 6 else 3
+	for bi in range(bough_count):
+		var a := (TAU / float(bough_count)) * float(bi) + 0.15
+		var dir := Vector3(cos(a), 0.0, sin(a))
+		var lift := 0.85 + 0.25 * sin(float(bi) * 2.1)
+		var spread := 1.65 + 0.35 * cos(float(bi) * 1.7)
+		var b_pts: Array[Vector3] = [
+			Vector3(0.03, 2.05 + 0.18 * float(bi % 2), -0.05) + dir * 0.08,
+			Vector3(0.0, 2.75 + lift * 0.4, 0.0) + dir * (spread * 0.55),
+			Vector3(0.0, 3.35 + lift * 0.85, 0.0) + dir * spread,
+		]
+		var b_rad: Array[float] = [0.20, 0.13, 0.06]
+		_add_branch_tube(st, b_pts, b_rad, maxi(4, sides - 2))
+
+	return st.commit()
+
+
+func _add_leaf_puff(st: SurfaceTool, center: Vector3, radius: Vector3, segs: int, rings: int) -> void:
+	var grid: Array = []
+	for iy in range(rings + 1):
+		var v := float(iy) / float(rings)
+		var phi := v * PI
+		var row: Array = []
+		for ix in range(segs):
+			var u := float(ix) / float(segs)
+			var theta := u * TAU
+			var dir := Vector3(sin(phi) * cos(theta), cos(phi), sin(phi) * sin(theta))
+			# Subtle lumpy leafy wobble so each puff reads like bundled foliage clusters!
+			var wobble := 1.0 + 0.12 * sin(theta * 3.0 + phi * 2.0) + 0.08 * cos(theta * 5.0 - phi * 3.0)
+			var p := center + Vector3(dir.x * radius.x, dir.y * radius.y, dir.z * radius.z) * wobble
+			var n := dir.normalized()
+			row.append([p, n])
+		grid.append(row)
+
+	for iy in range(rings):
+		for ix in range(segs):
+			var ixn := (ix + 1) % segs
+			var a: Array = grid[iy][ix]
+			var b: Array = grid[iy][ixn]
+			var c: Array = grid[iy + 1][ixn]
+			var d: Array = grid[iy + 1][ix]
+			# Test EACH triangle independently against its vertex normal sum for Godot CW outward winding!
+			var tris_q := [[a, b, d], [b, c, d]]
+			for tq in tris_q:
+				var v0: Vector3 = tq[0][0]; var n0: Vector3 = tq[0][1]
+				var v1: Vector3 = tq[1][0]; var n1: Vector3 = tq[1][1]
+				var v2: Vector3 = tq[2][0]; var n2: Vector3 = tq[2][1]
+				if (v2 - v0).cross(v1 - v0).dot(n0 + n1 + n2) >= 0.0:
+					st.set_normal(n0); st.add_vertex(v0)
+					st.set_normal(n1); st.add_vertex(v1)
+					st.set_normal(n2); st.add_vertex(v2)
+				else:
+					st.set_normal(n0); st.add_vertex(v0)
+					st.set_normal(n2); st.add_vertex(v2)
+					st.set_normal(n1); st.add_vertex(v1)
+
+
+func _build_billow_oak_crown(radius_xz: float, radius_y: float, crown_seed: int, puff_count: int, segs: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value + crown_seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rings := maxi(4, segs - 2)
+
+	# Full rounded central dome anchoring the canopy
+	_add_leaf_puff(st, Vector3(0.0, 0.45, 0.0), Vector3(radius_xz * 0.56, radius_y * 0.52, radius_xz * 0.56), segs, rings)
+
+	# Outer billowing layered foliage puffs matching the sculpted oak reference!
+	for i in range(puff_count):
+		var a := (TAU / float(puff_count)) * float(i) + rng.randf_range(-0.22, 0.22)
+		var ring_t := float(i % 3)
+		var dist_frac: float
+		var py: float
+		var pr: float
+		if ring_t == 0.0:
+			# Lower wide bough overhang clusters
+			dist_frac = rng.randf_range(0.58, 0.86)
+			py = rng.randf_range(-0.55, 0.08)
+			pr = rng.randf_range(0.66, 0.96)
+		elif ring_t == 1.0:
+			# Mid lush billowing clusters
+			dist_frac = rng.randf_range(0.42, 0.72)
+			py = rng.randf_range(0.18, 0.78)
+			pr = rng.randf_range(0.68, 0.98)
+		else:
+			# Rounded sunlit upper crown billows
+			dist_frac = rng.randf_range(0.12, 0.48)
+			py = rng.randf_range(0.76, 1.38)
+			pr = rng.randf_range(0.62, 0.92)
+		var c := Vector3(cos(a) * radius_xz * dist_frac, py, sin(a) * radius_xz * dist_frac)
+		_add_leaf_puff(st, c, Vector3(pr * 1.08, pr * 0.92, pr * 1.04), segs, rings)
+
+	return st.commit()
 
 
 func _build_leafy_oak_crown(radius_xz: float, radius_y: float, crown_seed: int, leaf_tuft_count: int, core_subdivs: int) -> ArrayMesh:
@@ -969,6 +1273,8 @@ func _build_boulders() -> void:
 		var z := rng.randf_range(-half, half)
 		if x * x + z * z < clearing_sq:
 			continue
+		if _path_distance(x, z) < 6.2:
+			continue
 
 		var y := _get_height(x, z)
 		var sx := rng.randf_range(0.65, 2.3)
@@ -1027,6 +1333,8 @@ func _build_bushes() -> void:
 		var x := rng.randf_range(-half, half)
 		var z := rng.randf_range(-half, half)
 		if x * x + z * z < clearing_sq:
+			continue
+		if _path_distance(x, z) < 5.6:
 			continue
 		if _get_normal(x, z).y < 0.85:
 			continue
@@ -1089,6 +1397,8 @@ func _build_flowers() -> void:
 		var z := rng.randf_range(-half, half)
 		if _get_normal(x, z).y < 0.86:
 			continue
+		if _path_distance(x, z) < 4.9:
+			continue
 		var y := _get_height(x, z)
 		if y > 16.0:
 			continue
@@ -1146,6 +1456,8 @@ func _build_logs() -> void:
 			continue
 		if _get_normal(x, z).y < 0.88:
 			continue
+		if _path_distance(x, z) < 6.2:
+			continue
 		var y := _get_height(x, z)
 		if y > 17.0:
 			continue
@@ -1180,6 +1492,88 @@ func _build_logs() -> void:
 	_add_chunked_multimesh(details, "FallenLogs", log_mesh, log_mat, log_transforms, Vector3.ZERO, 4, 115.0, true)
 
 
+func _make_struct_mat(
+	base: Color,
+	accent: Color,
+	tex_scale: float = 0.45,
+	pattern_strength: float = 0.16,
+	roughness_val: float = 0.84,
+	metallic_val: float = 0.0,
+	roof: bool = false,
+	emission_col: Color = Color.BLACK,
+	emission_str: float = 0.0,
+	facet: float = 0.88
+) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = STRUCTURE_SHADER
+	mat.set_shader_parameter("base_color", base)
+	mat.set_shader_parameter("accent_color", accent)
+	mat.set_shader_parameter("tex_scale", tex_scale)
+	mat.set_shader_parameter("pattern_strength", pattern_strength)
+	mat.set_shader_parameter("roughness_base", roughness_val)
+	mat.set_shader_parameter("metallic_base", metallic_val)
+	mat.set_shader_parameter("is_roof", roof)
+	mat.set_shader_parameter("emission_color", emission_col)
+	mat.set_shader_parameter("emission_strength", emission_str)
+	mat.set_shader_parameter("facet_strength", facet)
+	return mat
+
+
+func _add_mesh_part(
+	parent: Node3D,
+	mesh: Mesh,
+	local_pos: Vector3,
+	mat: Material,
+	col_body: StaticBody3D,
+	parent_xf: Transform3D,
+	col_shape: Shape3D = null,
+	local_rot: Vector3 = Vector3.ZERO,
+	cast_shadow: bool = true
+) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = local_pos
+	mi.rotation = local_rot
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if cast_shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+
+	if col_body != null and col_shape != null:
+		var col := CollisionShape3D.new()
+		col.shape = col_shape
+		col.transform = parent_xf * Transform3D(Basis.from_euler(local_rot), local_pos)
+		col_body.add_child(col)
+	return mi
+
+
+func _add_cyl_col(col_body: StaticBody3D, parent_xf: Transform3D, local_pos: Vector3, radius: float, height: float) -> void:
+	var col := CollisionShape3D.new()
+	var cs := CylinderShape3D.new()
+	cs.radius = radius
+	cs.height = height
+	col.shape = cs
+	col.transform = parent_xf * Transform3D(Basis.IDENTITY, local_pos + Vector3(0.0, height * 0.5, 0.0))
+	col_body.add_child(col)
+
+
+func _add_chamfered_box_part(
+	parent: Node3D,
+	local_pos: Vector3,
+	size: Vector3,
+	bevel: float,
+	mat: Material,
+	col_body: StaticBody3D,
+	parent_xf: Transform3D,
+	add_col: bool = true
+) -> void:
+	var mesh := StructureBuilder.build_chamfered_box(size, bevel)
+	var bs: BoxShape3D = null
+	if col_body != null and add_col:
+		bs = BoxShape3D.new()
+		bs.size = size
+	_add_mesh_part(parent, mesh, local_pos, mat, col_body if add_col else null, parent_xf, bs)
+
+
 func _build_structures() -> void:
 	var struct_root := Node3D.new()
 	struct_root.name = "Structures"
@@ -1190,29 +1584,47 @@ func _build_structures() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value + 2027
 
-	var red_mat := StandardMaterial3D.new()
-	red_mat.albedo_color = Color(0.76, 0.18, 0.14)
-	red_mat.roughness = 0.72
+	var red_mat := _make_struct_mat(Color(0.79, 0.21, 0.16), Color(0.58, 0.13, 0.10), 0.55, 0.14, 0.68, 0.0, false)
+	var dark_wood_mat := _make_struct_mat(Color(0.28, 0.18, 0.12), Color(0.18, 0.11, 0.08), 0.65, 0.18, 0.84, 0.0, false)
+	var wood_mat := _make_struct_mat(Color(0.50, 0.33, 0.19), Color(0.36, 0.22, 0.13), 0.60, 0.18, 0.84, 0.0, false)
+	var stone_mat := _make_struct_mat(Color(0.60, 0.59, 0.55), Color(0.45, 0.44, 0.42), 0.42, 0.20, 0.88, 0.0, false)
+	var dark_stone_mat := _make_struct_mat(Color(0.36, 0.36, 0.39), Color(0.26, 0.26, 0.30), 0.45, 0.20, 0.88, 0.0, false)
+	var gold_mat := _make_struct_mat(Color(0.92, 0.72, 0.28), Color(0.70, 0.50, 0.16), 0.80, 0.12, 0.32, 0.78, false)
+	var glow_mat := _make_struct_mat(Color(1.0, 0.88, 0.52), Color(1.0, 0.78, 0.38), 0.60, 0.08, 0.35, 0.0, false, Color(1.0, 0.76, 0.34), 1.65, 0.5)
 
-	var dark_wood_mat := StandardMaterial3D.new()
-	dark_wood_mat.albedo_color = Color(0.24, 0.15, 0.10)
-	dark_wood_mat.roughness = 0.88
+	# Shared procedural sculpted meshes for crisp stylized low-poly silhouette & fast builds
+	var torii_base_mesh := StructureBuilder.build_tapered_cylinder(0.52, 0.40, 0.78, 8)
+	var torii_pillar_mesh := StructureBuilder.build_tapered_cylinder(0.34, 0.27, 5.45, 10)
+	var torii_collar_mesh := StructureBuilder.build_tapered_cylinder(0.38, 0.38, 0.22, 10)
+	var torii_kasagi_mesh := StructureBuilder.build_torii_lintel(7.5, 0.48, 0.74, 0.80, 12)
+	var torii_cap_mesh := StructureBuilder.build_torii_lintel(7.95, 0.24, 0.94, 0.86, 12)
+	var torii_nuki_mesh := StructureBuilder.build_torii_lintel(6.0, 0.34, 0.38, 0.16, 10)
+	var torii_plaque_mesh := StructureBuilder.build_chamfered_box(Vector3(0.92, 1.02, 0.24), 0.08)
+	var torii_emblem_mesh := StructureBuilder.build_tapered_cylinder(0.24, 0.24, 0.08, 8)
 
-	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.46, 0.30, 0.18)
-	wood_mat.roughness = 0.88
+	var ruin_plinth_mesh := StructureBuilder.build_tapered_cylinder(0.92, 0.72, 0.55, 8)
+	var ruin_col_mesh := StructureBuilder.build_tapered_cylinder(0.54, 0.42, 3.85, 8)
+	var ruin_cap_mesh := StructureBuilder.build_tapered_cylinder(0.46, 0.72, 0.42, 8)
+	var ruin_arch_mesh := StructureBuilder.build_curved_arch(4.2, 0.0, 2.0, 0.78, 0.92, 10)
+	var ruin_stub_a_mesh := StructureBuilder.build_tapered_cylinder(0.52, 0.44, 1.9, 8)
+	var ruin_stub_b_mesh := StructureBuilder.build_tapered_cylinder(0.52, 0.41, 2.75, 8)
+	var ruin_drum_mesh := StructureBuilder.build_tapered_cylinder(0.42, 0.40, 0.95, 8)
 
-	var stone_mat := StandardMaterial3D.new()
-	stone_mat.albedo_color = Color(0.56, 0.56, 0.54)
-	stone_mat.roughness = 0.90
+	var gz_base_mesh := StructureBuilder.build_tapered_cylinder(3.45, 3.15, 0.72, 8)
+	var gz_trim_mesh := StructureBuilder.build_tapered_cylinder(3.32, 3.05, 0.24, 8)
+	var gz_post_mesh := StructureBuilder.build_tapered_cylinder(0.22, 0.18, 3.55, 8)
+	var gz_post_base_mesh := StructureBuilder.build_tapered_cylinder(0.32, 0.25, 0.36, 8)
+	var gz_rail_mesh := StructureBuilder.build_tapered_cylinder(0.09, 0.09, 2.35, 6)
+	var gz_eave_mesh := StructureBuilder.build_flared_roof(4.15, 2.35, 1.25, 6, 1.7, 0.38)
+	var gz_roof_mesh := StructureBuilder.build_flared_roof(2.95, 0.55, 2.05, 6, 1.65, 0.26)
+	var gz_finial_mesh := StructureBuilder.build_obelisk(0.32, 0.08, 0.55, 0.78, 6)
+	var gz_lantern_mesh := StructureBuilder.build_tapered_cylinder(0.24, 0.24, 0.55, 6)
 
-	var glow_mat := StandardMaterial3D.new()
-	glow_mat.albedo_color = Color(1.0, 0.88, 0.52)
-	glow_mat.emission_enabled = true
-	glow_mat.emission = Color(1.0, 0.76, 0.34)
-	glow_mat.emission_energy_multiplier = 1.6
+	var fence_post_mesh := StructureBuilder.build_tapered_cylinder(0.115, 0.088, 1.22, 6)
+	var fence_cap_mesh := StructureBuilder.build_tapered_cylinder(0.11, 0.04, 0.16, 6)
+	var fence_rail_mesh := StructureBuilder.build_tapered_cylinder(0.068, 0.062, 4.7, 6)
 
-	# 1. Iconic Vermilion Torii Gates along scenic valley directions.
+	# 1. Sculpted Vermilion Torii Gates along scenic valley directions.
 	var torii_spots := [
 		Vector2(0.0, -24.0),
 		Vector2(38.0, -48.0),
@@ -1225,27 +1637,34 @@ func _build_structures() -> void:
 	for spot in torii_spots:
 		var gx: float = spot.x
 		var gz: float = spot.y
+		if _path_distance(gx, gz) < 6.5:
+			continue
 		var gy := _get_height(gx, gz)
 		var yaw := atan2(-gx, -gz)
 		var gate := Node3D.new()
-		gate.position = Vector3(gx, gy - 0.15, gz)
+		gate.position = Vector3(gx, gy - 0.18, gz)
 		gate.rotation.y = yaw
-		_add_box_part(gate, Vector3(-2.3, 2.7, 0.0), Vector3(0.48, 5.6, 0.48), red_mat, col_body, gate.transform)
-		_add_box_part(gate, Vector3(2.3, 2.7, 0.0), Vector3(0.48, 5.6, 0.48), red_mat, col_body, gate.transform)
-		_add_box_part(gate, Vector3(0.0, 5.55, 0.0), Vector3(6.8, 0.48, 0.72), red_mat, null, gate.transform)
-		_add_box_part(gate, Vector3(0.0, 5.88, 0.0), Vector3(7.2, 0.22, 0.88), dark_wood_mat, null, gate.transform)
-		_add_box_part(gate, Vector3(0.0, 4.35, 0.0), Vector3(5.6, 0.34, 0.36), red_mat, null, gate.transform)
-		_add_box_part(gate, Vector3(0.0, 4.95, 0.0), Vector3(0.85, 0.92, 0.18), dark_wood_mat, null, gate.transform)
+		for side in [-1.0, 1.0]:
+			var px: float = side * 2.35
+			_add_mesh_part(gate, torii_base_mesh, Vector3(px, 0.0, 0.0), dark_stone_mat, null, gate.transform)
+			_add_mesh_part(gate, torii_pillar_mesh, Vector3(px, 0.15, 0.0), red_mat, null, gate.transform)
+			_add_mesh_part(gate, torii_collar_mesh, Vector3(px, 5.15, 0.0), dark_wood_mat, null, gate.transform)
+			_add_cyl_col(col_body, gate.transform, Vector3(px, 0.0, 0.0), 0.36, 5.6)
+		_add_mesh_part(gate, torii_nuki_mesh, Vector3(0.0, 4.35, 0.0), red_mat, null, gate.transform)
+		_add_mesh_part(gate, torii_kasagi_mesh, Vector3(0.0, 5.48, 0.0), red_mat, null, gate.transform)
+		_add_mesh_part(gate, torii_cap_mesh, Vector3(0.0, 5.82, 0.0), dark_wood_mat, null, gate.transform)
+		_add_mesh_part(gate, torii_plaque_mesh, Vector3(0.0, 4.95, 0.0), dark_wood_mat, null, gate.transform)
+		_add_mesh_part(gate, torii_emblem_mesh, Vector3(0.0, 4.95, 0.11), gold_mat, null, gate.transform, null, Vector3(PI * 0.5, 0.0, 0.0))
 		struct_root.add_child(gate)
 
-		# Pair of glowing stone lanterns flanking each Torii gate.
+		# Pair of sculpted hexagonal toro lanterns flanking each Torii gate.
 		for side in [-1.0, 1.0]:
-			var l_local := Vector3(side * 3.8, 0.0, 2.1)
+			var l_local := Vector3(side * 3.9, 0.0, 2.2)
 			var l_world := gate.transform * l_local
 			var ly := _get_height(l_world.x, l_world.z)
 			_add_stone_lantern(struct_root, col_body, Vector3(l_world.x, ly, l_world.z), stone_mat, glow_mat)
 
-	# 2. Ancient Stone Ruins & Arches across elevated hills.
+	# 2. Ancient Curved-Arch Stone Ruins across elevated hills.
 	var ruin_count := 10
 	for i in range(ruin_count):
 		var ang := (TAU / float(ruin_count)) * float(i) + 0.3
@@ -1254,18 +1673,30 @@ func _build_structures() -> void:
 		var rz := sin(ang) * dist
 		if _get_normal(rx, rz).y < 0.84:
 			continue
+		if _path_distance(rx, rz) < 9.0:
+			continue
 		var ry := _get_height(rx, rz)
 		var ruin := Node3D.new()
-		ruin.position = Vector3(rx, ry - 0.1, rz)
+		ruin.position = Vector3(rx, ry - 0.15, rz)
 		ruin.rotation.y = rng.randf_range(0.0, TAU)
-		_add_box_part(ruin, Vector3(-2.1, 2.1, 0.0), Vector3(0.85, 4.4, 0.85), stone_mat, col_body, ruin.transform)
-		_add_box_part(ruin, Vector3(2.1, 2.1, 0.0), Vector3(0.85, 4.4, 0.85), stone_mat, col_body, ruin.transform)
-		_add_box_part(ruin, Vector3(0.0, 4.45, 0.0), Vector3(5.6, 0.72, 1.05), stone_mat, null, ruin.transform)
-		_add_box_part(ruin, Vector3(-3.8, 0.9, 1.6), Vector3(0.75, 2.0, 0.75), stone_mat, col_body, ruin.transform)
-		_add_box_part(ruin, Vector3(3.6, 1.25, -1.5), Vector3(0.75, 2.7, 0.75), stone_mat, col_body, ruin.transform)
+		for side in [-1.0, 1.0]:
+			var cx: float = side * 2.1
+			_add_mesh_part(ruin, ruin_plinth_mesh, Vector3(cx, 0.0, 0.0), dark_stone_mat, null, ruin.transform)
+			_add_mesh_part(ruin, ruin_col_mesh, Vector3(cx, 0.45, 0.0), stone_mat, null, ruin.transform)
+			_add_mesh_part(ruin, ruin_cap_mesh, Vector3(cx, 4.18, 0.0), dark_stone_mat, null, ruin.transform)
+			_add_cyl_col(col_body, ruin.transform, Vector3(cx, 0.0, 0.0), 0.56, 4.6)
+		_add_mesh_part(ruin, ruin_arch_mesh, Vector3(0.0, 4.30, 0.0), stone_mat, null, ruin.transform)
+		_add_mesh_part(ruin, ruin_plinth_mesh, Vector3(-3.8, 0.0, 1.7), dark_stone_mat, null, ruin.transform)
+		_add_mesh_part(ruin, ruin_stub_a_mesh, Vector3(-3.8, 0.42, 1.7), stone_mat, null, ruin.transform)
+		_add_cyl_col(col_body, ruin.transform, Vector3(-3.8, 0.0, 1.7), 0.54, 2.35)
+		_add_mesh_part(ruin, ruin_plinth_mesh, Vector3(3.6, 0.0, -1.6), dark_stone_mat, null, ruin.transform)
+		_add_mesh_part(ruin, ruin_stub_b_mesh, Vector3(3.6, 0.42, -1.6), stone_mat, null, ruin.transform)
+		_add_cyl_col(col_body, ruin.transform, Vector3(3.6, 0.0, -1.6), 0.54, 3.2)
+		# Fallen tilted stone column drum nestled in the grass beside the arch
+		_add_mesh_part(ruin, ruin_drum_mesh, Vector3(-2.8, 0.42, 2.8), stone_mat, null, ruin.transform, null, Vector3(1.42, 0.45, 0.25))
 		struct_root.add_child(ruin)
 
-	# 3. Cozy Wooden Lookout Gazebos / Watchtowers.
+	# 3. Hexagonal Flared-Roof Pagoda Gazebos / Lookout Pavilions.
 	var gazebo_spots := [
 		Vector2(28.0, 18.0),
 		Vector2(-32.0, 26.0),
@@ -1276,20 +1707,37 @@ func _build_structures() -> void:
 	for spot in gazebo_spots:
 		var tx: float = spot.x
 		var tz: float = spot.y
+		if _path_distance(tx, tz) < 8.0:
+			continue
 		var ty := _get_height(tx, tz)
 		var tower := Node3D.new()
-		tower.position = Vector3(tx, ty - 0.2, tz)
+		tower.position = Vector3(tx, ty - 0.22, tz)
 		tower.rotation.y = rng.randf_range(0.0, TAU)
-		_add_box_part(tower, Vector3(0.0, 0.45, 0.0), Vector3(4.8, 0.9, 4.8), stone_mat, col_body, tower.transform)
-		for cx in [-1.9, 1.9]:
-			for cz in [-1.9, 1.9]:
-				_add_box_part(tower, Vector3(cx, 2.6, cz), Vector3(0.38, 3.6, 0.38), wood_mat, col_body, tower.transform)
-		_add_box_part(tower, Vector3(0.0, 4.5, 0.0), Vector3(5.8, 0.5, 5.8), dark_wood_mat, null, tower.transform)
-		_add_box_part(tower, Vector3(0.0, 5.15, 0.0), Vector3(4.0, 0.85, 4.0), red_mat, null, tower.transform)
-		_add_box_part(tower, Vector3(0.0, 5.85, 0.0), Vector3(2.0, 0.65, 2.0), dark_wood_mat, null, tower.transform)
+		_add_mesh_part(tower, gz_base_mesh, Vector3.ZERO, stone_mat, null, tower.transform)
+		_add_cyl_col(col_body, tower.transform, Vector3.ZERO, 3.25, 0.72)
+		_add_mesh_part(tower, gz_trim_mesh, Vector3(0.0, 0.66, 0.0), dark_stone_mat, null, tower.transform)
+		var post_r := 2.45
+		for k in range(6):
+			var a := (TAU / 6.0) * float(k)
+			var p_pos := Vector3(cos(a) * post_r, 0.78, sin(a) * post_r)
+			_add_mesh_part(tower, gz_post_base_mesh, p_pos, dark_stone_mat, null, tower.transform)
+			_add_mesh_part(tower, gz_post_mesh, p_pos + Vector3(0.0, 0.22, 0.0), wood_mat, null, tower.transform)
+			_add_cyl_col(col_body, tower.transform, p_pos, 0.24, 3.8)
+			# Decorative timber railing connecting 4 sides (leaving 2 opposite entries open!)
+			if k != 0 and k != 3:
+				var an := (TAU / 6.0) * float(k + 1)
+				var mid := Vector3((cos(a) + cos(an)) * post_r * 0.5, 1.55, (sin(a) + sin(an)) * post_r * 0.5)
+				var edge_dir := Vector3(cos(an) - cos(a), 0.0, sin(an) - sin(a))
+				var r_yaw := atan2(-edge_dir.z, edge_dir.x)
+				_add_mesh_part(tower, gz_rail_mesh, mid - edge_dir.normalized() * 1.175, dark_wood_mat, null, tower.transform, null, Vector3(0.0, r_yaw, -PI * 0.5))
+		_add_mesh_part(tower, gz_eave_mesh, Vector3(0.0, 4.40, 0.0), dark_wood_mat, null, tower.transform)
+		_add_mesh_part(tower, gz_roof_mesh, Vector3(0.0, 5.20, 0.0), red_mat, null, tower.transform)
+		_add_mesh_part(tower, gz_finial_mesh, Vector3(0.0, 7.05, 0.0), gold_mat, null, tower.transform)
+		# Warm glowing hanging lantern beneath the pavilion peak
+		_add_mesh_part(tower, gz_lantern_mesh, Vector3(0.0, 3.65, 0.0), glow_mat, null, tower.transform, null, Vector3.ZERO, false)
 		struct_root.add_child(tower)
 
-	# 4. Rustic wooden fence runs along meadow clearings.
+	# 4. Rounded Timber Meadow Fences with pointed caps.
 	for i in range(12):
 		var ang := (TAU / 12.0) * float(i) + 0.12
 		var dist := rng.randf_range(16.0, 64.0)
@@ -1297,14 +1745,18 @@ func _build_structures() -> void:
 		var fz := sin(ang) * dist
 		if _get_normal(fx, fz).y < 0.88:
 			continue
+		if _path_distance(fx, fz) < 7.2:
+			continue
 		var fy := _get_height(fx, fz)
 		var fence := Node3D.new()
-		fence.position = Vector3(fx, fy, fz)
+		fence.position = Vector3(fx, fy - 0.08, fz)
 		fence.rotation.y = ang + PI * 0.5
 		for p in [-2.2, 0.0, 2.2]:
-			_add_box_part(fence, Vector3(p, 0.55, 0.0), Vector3(0.18, 1.15, 0.18), wood_mat, col_body, fence.transform)
-		_add_box_part(fence, Vector3(0.0, 0.82, 0.0), Vector3(4.6, 0.14, 0.12), wood_mat, null, fence.transform)
-		_add_box_part(fence, Vector3(0.0, 0.42, 0.0), Vector3(4.6, 0.14, 0.12), wood_mat, null, fence.transform)
+			_add_mesh_part(fence, fence_post_mesh, Vector3(p, 0.0, 0.0), wood_mat, null, fence.transform)
+			_add_mesh_part(fence, fence_cap_mesh, Vector3(p, 1.20, 0.0), dark_wood_mat, null, fence.transform)
+			_add_cyl_col(col_body, fence.transform, Vector3(p, 0.0, 0.0), 0.12, 1.25)
+		_add_mesh_part(fence, fence_rail_mesh, Vector3(-2.35, 0.86, 0.0), dark_wood_mat, null, fence.transform, null, Vector3(0.0, 0.0, -PI * 0.5))
+		_add_mesh_part(fence, fence_rail_mesh, Vector3(-2.35, 0.44, 0.0), wood_mat, null, fence.transform, null, Vector3(0.0, 0.0, -PI * 0.5))
 		struct_root.add_child(fence)
 
 	struct_root.add_child(col_body)
@@ -1313,11 +1765,21 @@ func _build_structures() -> void:
 
 func _add_stone_lantern(parent: Node3D, col_body: StaticBody3D, pos: Vector3, stone_mat: Material, glow_mat: Material) -> void:
 	var lantern := Node3D.new()
-	lantern.position = pos
-	_add_box_part(lantern, Vector3(0.0, 0.25, 0.0), Vector3(0.65, 0.5, 0.65), stone_mat, col_body, lantern.transform)
-	_add_box_part(lantern, Vector3(0.0, 0.95, 0.0), Vector3(0.32, 0.95, 0.32), stone_mat, null, lantern.transform)
-	_add_box_part(lantern, Vector3(0.0, 1.58, 0.0), Vector3(0.46, 0.38, 0.46), glow_mat, null, lantern.transform)
-	_add_box_part(lantern, Vector3(0.0, 1.92, 0.0), Vector3(0.82, 0.24, 0.82), stone_mat, null, lantern.transform)
+	lantern.position = pos - Vector3(0.0, 0.08, 0.0)
+	var base_mesh := StructureBuilder.build_tapered_cylinder(0.46, 0.34, 0.38, 6)
+	var shaft_mesh := StructureBuilder.build_tapered_cylinder(0.20, 0.16, 0.92, 6)
+	var tray_mesh := StructureBuilder.build_tapered_cylinder(0.22, 0.38, 0.22, 6)
+	var core_mesh := StructureBuilder.build_tapered_cylinder(0.24, 0.24, 0.40, 6)
+	var roof_mesh := StructureBuilder.build_flared_roof(0.62, 0.16, 0.36, 6, 1.65, 0.12)
+	var finial_mesh := StructureBuilder.build_obelisk(0.11, 0.02, 0.16, 0.20, 6)
+
+	_add_mesh_part(lantern, base_mesh, Vector3.ZERO, stone_mat, null, lantern.transform)
+	_add_mesh_part(lantern, shaft_mesh, Vector3(0.0, 0.36, 0.0), stone_mat, null, lantern.transform)
+	_add_mesh_part(lantern, tray_mesh, Vector3(0.0, 1.24, 0.0), stone_mat, null, lantern.transform)
+	_add_mesh_part(lantern, core_mesh, Vector3(0.0, 1.44, 0.0), glow_mat, null, lantern.transform, null, Vector3.ZERO, false)
+	_add_mesh_part(lantern, roof_mesh, Vector3(0.0, 1.82, 0.0), stone_mat, null, lantern.transform)
+	_add_mesh_part(lantern, finial_mesh, Vector3(0.0, 2.15, 0.0), stone_mat, null, lantern.transform)
+	_add_cyl_col(col_body, lantern.transform, Vector3.ZERO, 0.38, 2.0)
 	parent.add_child(lantern)
 
 
@@ -1346,41 +1808,59 @@ func _build_kingdoms_and_graves() -> void:
 	var col_body := StaticBody3D.new()
 	col_body.name = "LandmarkCollisions"
 
-	var stone_mat := StandardMaterial3D.new()
-	stone_mat.albedo_color = Color(0.55, 0.54, 0.52)
-	stone_mat.roughness = 0.90
+	var stone_mat := _make_struct_mat(Color(0.62, 0.60, 0.56), Color(0.46, 0.44, 0.42), 0.34, 0.22, 0.88, 0.0, false)
+	var dark_stone_mat := _make_struct_mat(Color(0.35, 0.35, 0.39), Color(0.24, 0.24, 0.29), 0.38, 0.22, 0.88, 0.0, false)
+	var roof_blue_mat := _make_struct_mat(Color(0.22, 0.34, 0.56), Color(0.14, 0.22, 0.38), 0.52, 0.20, 0.68, 0.08, true)
+	var banner_red_mat := _make_struct_mat(Color(0.82, 0.16, 0.20), Color(0.58, 0.09, 0.13), 0.70, 0.14, 0.78, 0.0, false)
+	var wood_mat := _make_struct_mat(Color(0.48, 0.31, 0.18), Color(0.33, 0.20, 0.11), 0.60, 0.18, 0.84, 0.0, false)
+	var dark_wood_mat := _make_struct_mat(Color(0.28, 0.18, 0.11), Color(0.18, 0.11, 0.07), 0.65, 0.18, 0.84, 0.0, false)
+	var plaster_mat := _make_struct_mat(Color(0.92, 0.88, 0.79), Color(0.78, 0.73, 0.64), 0.48, 0.14, 0.90, 0.0, false)
+	var gold_mat := _make_struct_mat(Color(0.94, 0.75, 0.30), Color(0.72, 0.52, 0.16), 0.80, 0.10, 0.30, 0.82, false)
+	var glow_green_mat := _make_struct_mat(Color(0.52, 1.0, 0.72), Color(0.32, 0.90, 0.56), 0.55, 0.10, 0.35, 0.0, false, Color(0.34, 0.92, 0.58), 1.55, 0.5)
+	var glow_gold_mat := _make_struct_mat(Color(1.0, 0.88, 0.50), Color(1.0, 0.76, 0.34), 0.55, 0.10, 0.35, 0.0, false, Color(1.0, 0.78, 0.34), 1.65, 0.5)
 
-	var dark_stone_mat := StandardMaterial3D.new()
-	dark_stone_mat.albedo_color = Color(0.32, 0.32, 0.34)
-	dark_stone_mat.roughness = 0.92
+	# --- Shared sculpted architectural meshes ---
+	var castle_tower_skirt := StructureBuilder.build_tapered_cylinder(3.85, 3.25, 2.2, 10)
+	var castle_tower_shaft := StructureBuilder.build_tapered_cylinder(3.25, 2.75, 13.0, 10)
+	var castle_tower_corbel := StructureBuilder.build_tapered_cylinder(2.75, 3.55, 1.35, 10)
+	var castle_tower_rim := StructureBuilder.build_tapered_cylinder(3.58, 3.55, 0.85, 10)
+	var castle_tower_spire := StructureBuilder.build_flared_roof(3.95, 0.18, 6.2, 10, 1.78, 0.55)
+	var castle_finial := StructureBuilder.build_obelisk(0.24, 0.06, 0.95, 1.15, 8)
+	var castle_flag := StructureBuilder.build_banner(1.25, 2.65)
+	var castle_wall_banner := StructureBuilder.build_banner(1.85, 5.2)
 
-	var roof_blue_mat := StandardMaterial3D.new()
-	roof_blue_mat.albedo_color = Color(0.20, 0.28, 0.44)
-	roof_blue_mat.roughness = 0.78
+	var gate_turret_shaft := StructureBuilder.build_tapered_cylinder(2.05, 1.75, 11.4, 10)
+	var gate_turret_corbel := StructureBuilder.build_tapered_cylinder(1.75, 2.35, 0.95, 10)
+	var gate_turret_spire := StructureBuilder.build_flared_roof(2.65, 0.12, 4.4, 10, 1.75, 0.42)
+	var gate_arch_mesh := StructureBuilder.build_curved_arch(7.4, 0.0, 3.85, 1.65, 2.65, 12)
+	var castle_dais_mesh := StructureBuilder.build_tapered_cylinder(15.2, 14.8, 0.55, 8, PI / 8.0)
 
-	var banner_red_mat := StandardMaterial3D.new()
-	banner_red_mat.albedo_color = Color(0.76, 0.14, 0.18)
-	banner_red_mat.roughness = 0.80
+	var keep_pin_shaft := StructureBuilder.build_tapered_cylinder(1.55, 1.28, 18.8, 8)
+	var keep_pin_spire := StructureBuilder.build_flared_roof(1.95, 0.08, 4.8, 8, 1.72, 0.36)
+	var keep_gable_mesh := StructureBuilder.build_pitched_gable_roof(12.2, 9.2, 5.4, 1.05)
+	var keep_center_turret := StructureBuilder.build_tapered_cylinder(1.85, 1.45, 3.6, 8)
+	var keep_center_spire := StructureBuilder.build_flared_roof(2.25, 0.10, 5.2, 8, 1.8, 0.4)
+	var keep_door_arch := StructureBuilder.build_curved_arch(3.2, 2.0, 1.8, 0.65, 0.95, 10)
+	var lancet_win_mesh := StructureBuilder.build_rounded_headstone(1.15, 2.65, 0.24, 6)
+	var slit_win_mesh := StructureBuilder.build_rounded_headstone(0.82, 2.25, 0.24, 6)
 
-	var wood_mat := StandardMaterial3D.new()
-	wood_mat.albedo_color = Color(0.45, 0.29, 0.17)
-	wood_mat.roughness = 0.88
+	var plaza_mesh := StructureBuilder.build_tapered_cylinder(7.6, 7.35, 0.34, 8, PI / 8.0)
+	var cottage_post_mesh := StructureBuilder.build_tapered_cylinder(0.20, 0.18, 3.85, 6)
+	var cottage_roof_mesh := StructureBuilder.build_pitched_gable_roof(5.8, 5.2, 3.25, 0.78)
+	var chimney_mesh := StructureBuilder.build_tapered_cylinder(0.56, 0.40, 2.85, 8)
+	var chimney_cap_mesh := StructureBuilder.build_flared_roof(0.68, 0.28, 0.42, 8, 1.5, 0.08)
+	var cottage_door_arch := StructureBuilder.build_curved_arch(1.25, 1.25, 0.72, 0.24, 0.38, 8)
+	var cottage_win_mesh := StructureBuilder.build_rounded_headstone(0.95, 1.15, 0.18, 6)
 
-	var plaster_mat := StandardMaterial3D.new()
-	plaster_mat.albedo_color = Color(0.88, 0.84, 0.76)
-	plaster_mat.roughness = 0.92
-
-	var glow_green_mat := StandardMaterial3D.new()
-	glow_green_mat.albedo_color = Color(0.52, 1.0, 0.72)
-	glow_green_mat.emission_enabled = true
-	glow_green_mat.emission = Color(0.34, 0.92, 0.58)
-	glow_green_mat.emission_energy_multiplier = 1.5
-
-	var glow_gold_mat := StandardMaterial3D.new()
-	glow_gold_mat.albedo_color = Color(1.0, 0.88, 0.50)
-	glow_gold_mat.emission_enabled = true
-	glow_gold_mat.emission = Color(1.0, 0.78, 0.34)
-	glow_gold_mat.emission_energy_multiplier = 1.6
+	var crypt_arch_mesh := StructureBuilder.build_curved_arch(5.6, 0.0, 2.95, 1.05, 1.25, 12)
+	var crypt_pillar_mesh := StructureBuilder.build_tapered_cylinder(0.76, 0.60, 5.25, 8)
+	var crypt_spire_mesh := StructureBuilder.build_flared_roof(0.95, 0.08, 2.15, 6, 1.68, 0.18)
+	var grave_pier_mesh := StructureBuilder.build_tapered_cylinder(0.72, 0.58, 2.15, 8)
+	var grave_pier_cap := StructureBuilder.build_obelisk(0.68, 0.06, 0.25, 0.72, 8)
+	var obelisk_dais_a := StructureBuilder.build_tapered_cylinder(2.75, 2.35, 0.65, 8, PI / 8.0)
+	var obelisk_dais_b := StructureBuilder.build_tapered_cylinder(1.85, 1.55, 0.65, 8, PI / 8.0)
+	var obelisk_shaft := StructureBuilder.build_obelisk(1.02, 0.52, 5.65, 1.75, 8)
+	var rune_bar_mesh := StructureBuilder.build_chamfered_box(Vector3(0.24, 2.55, 0.18), 0.04)
 
 	# --- 1. GRAND ROYAL CASTLE at (0, -95) ---
 	var castle_x := 0.0
@@ -1388,88 +1868,187 @@ func _build_kingdoms_and_graves() -> void:
 	var cy := _get_height(castle_x, castle_z)
 	var castle := Node3D.new()
 	castle.name = "RoyalCastle"
-	castle.position = Vector3(castle_x, cy - 0.5, castle_z)
-	# Outer curtain walls leaving a grand south gate opening facing spawn (+Z).
-	_add_box_part(castle, Vector3(-11.0, 4.0, 14.0), Vector3(14.0, 8.0, 2.0), stone_mat, col_body, castle.transform)
-	_add_box_part(castle, Vector3(11.0, 4.0, 14.0), Vector3(14.0, 8.0, 2.0), stone_mat, col_body, castle.transform)
-	_add_box_part(castle, Vector3(0.0, 7.6, 14.0), Vector3(8.5, 2.4, 2.4), stone_mat, null, castle.transform)
-	_add_box_part(castle, Vector3(0.0, 4.0, -14.0), Vector3(36.0, 8.0, 2.0), stone_mat, col_body, castle.transform)
-	_add_box_part(castle, Vector3(-18.0, 4.0, 0.0), Vector3(2.0, 8.0, 28.0), stone_mat, col_body, castle.transform)
-	_add_box_part(castle, Vector3(18.0, 4.0, 0.0), Vector3(2.0, 8.0, 28.0), stone_mat, col_body, castle.transform)
-	# 4 Tall corner towers with dark blue spires & red royal banners.
+	castle.position = Vector3(castle_x, cy - 0.55, castle_z)
+
+	# Outer curtain walls with battered stone plinths & chamfered merlons (south opening faces spawn +Z)
+	_add_chamfered_box_part(castle, Vector3(-11.4, 4.0, 14.0), Vector3(13.2, 8.0, 2.2), 0.18, stone_mat, col_body, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(11.4, 4.0, 14.0), Vector3(13.2, 8.0, 2.2), 0.18, stone_mat, col_body, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(-11.4, 0.85, 14.0), Vector3(13.8, 1.9, 2.9), 0.22, dark_stone_mat, null, castle.transform, false)
+	_add_chamfered_box_part(castle, Vector3(11.4, 0.85, 14.0), Vector3(13.8, 1.9, 2.9), 0.22, dark_stone_mat, null, castle.transform, false)
+	_add_chamfered_box_part(castle, Vector3(0.0, 4.0, -14.0), Vector3(36.0, 8.0, 2.2), 0.18, stone_mat, col_body, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(0.0, 0.85, -14.0), Vector3(36.4, 1.9, 2.9), 0.22, dark_stone_mat, null, castle.transform, false)
+	_add_chamfered_box_part(castle, Vector3(-18.0, 4.0, 0.0), Vector3(2.2, 8.0, 28.0), 0.18, stone_mat, col_body, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(18.0, 4.0, 0.0), Vector3(2.2, 8.0, 28.0), 0.18, stone_mat, col_body, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(-18.0, 0.85, 0.0), Vector3(2.9, 1.9, 28.4), 0.22, dark_stone_mat, null, castle.transform, false)
+	_add_chamfered_box_part(castle, Vector3(18.0, 0.85, 0.0), Vector3(2.9, 1.9, 28.4), 0.22, dark_stone_mat, null, castle.transform, false)
+
+	# Octagonal paved courtyard dais (flush & walkable)
+	_add_mesh_part(castle, castle_dais_mesh, Vector3(0.0, 0.02, -0.5), dark_stone_mat, null, castle.transform)
+	# Chamfered crenellated battlements (merlons) along curtain walls
+	for mx in range(-14, 15, 4):
+		_add_chamfered_box_part(castle, Vector3(float(mx), 8.65, -14.0), Vector3(1.75, 1.35, 2.35), 0.16, dark_stone_mat, null, castle.transform, false)
+		if absf(float(mx)) > 5.5:
+			_add_chamfered_box_part(castle, Vector3(float(mx), 8.65, 14.0), Vector3(1.75, 1.35, 2.35), 0.16, dark_stone_mat, null, castle.transform, false)
+	for mz in range(-10, 11, 4):
+		_add_chamfered_box_part(castle, Vector3(-18.0, 8.65, float(mz)), Vector3(2.35, 1.35, 1.75), 0.16, dark_stone_mat, null, castle.transform, false)
+		_add_chamfered_box_part(castle, Vector3(18.0, 8.65, float(mz)), Vector3(2.35, 1.35, 1.75), 0.16, dark_stone_mat, null, castle.transform, false)
+
+	# Grand curved south gatehouse arch flanked by twin round turrets & waving banners
+	_add_mesh_part(castle, gate_arch_mesh, Vector3(0.0, 4.95, 14.0), stone_mat, null, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(0.0, 9.65, 14.0), Vector3(9.4, 1.25, 2.7), 0.18, dark_stone_mat, null, castle.transform, false)
+	for side in [-1.0, 1.0]:
+		var gx: float = side * 4.85
+		_add_mesh_part(castle, gate_turret_shaft, Vector3(gx, 0.0, 14.5), stone_mat, null, castle.transform)
+		_add_mesh_part(castle, gate_turret_corbel, Vector3(gx, 11.2, 14.5), dark_stone_mat, null, castle.transform)
+		_add_mesh_part(castle, gate_turret_spire, Vector3(gx, 12.1, 14.5), roof_blue_mat, null, castle.transform)
+		_add_mesh_part(castle, castle_finial, Vector3(gx, 16.3, 14.5), gold_mat, null, castle.transform)
+		_add_cyl_col(col_body, castle.transform, Vector3(gx, 0.0, 14.5), 1.95, 12.0)
+		_add_mesh_part(castle, castle_wall_banner, Vector3(gx, 7.6, 16.65), banner_red_mat, null, castle.transform, null, Vector3(0.0, 0.0, -PI * 0.5))
+		_add_stone_lantern(root, col_body, Vector3(castle_x + side * 5.2, _get_height(castle_x + side * 5.2, castle_z + 18.2), castle_z + 18.2), dark_stone_mat, glow_gold_mat)
+
+	# 4 Tall Round Tapered Corner Towers with flared blue spires, gold finials & rippling banners
 	for tx in [-18.0, 18.0]:
 		for tz in [-14.0, 14.0]:
-			_add_box_part(castle, Vector3(tx, 7.0, tz), Vector3(5.6, 14.0, 5.6), stone_mat, col_body, castle.transform)
-			_add_box_part(castle, Vector3(tx, 14.8, tz), Vector3(6.6, 1.4, 6.6), dark_stone_mat, null, castle.transform)
-			_add_box_part(castle, Vector3(tx, 17.0, tz), Vector3(4.2, 3.2, 4.2), roof_blue_mat, null, castle.transform)
-			_add_box_part(castle, Vector3(tx, 19.6, tz), Vector3(0.35, 3.0, 0.35), dark_stone_mat, null, castle.transform)
-			_add_box_part(castle, Vector3(tx + 1.0, 20.4, tz), Vector3(2.0, 1.0, 0.16), banner_red_mat, null, castle.transform)
-	# Inner keep at north end of courtyard.
-	_add_box_part(castle, Vector3(0.0, 8.5, -8.0), Vector3(12.0, 17.0, 9.0), stone_mat, col_body, castle.transform)
-	_add_box_part(castle, Vector3(0.0, 18.0, -8.0), Vector3(13.2, 1.8, 10.2), dark_stone_mat, null, castle.transform)
-	_add_box_part(castle, Vector3(0.0, 20.5, -8.0), Vector3(8.5, 3.6, 6.5), roof_blue_mat, null, castle.transform)
-	_add_box_part(castle, Vector3(0.0, 9.5, 15.2), Vector3(2.4, 5.2, 0.2), banner_red_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_tower_skirt, Vector3(tx, 0.0, tz), dark_stone_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_tower_shaft, Vector3(tx, 1.85, tz), stone_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_tower_corbel, Vector3(tx, 14.65, tz), dark_stone_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_tower_rim, Vector3(tx, 15.95, tz), dark_stone_mat, null, castle.transform)
+			_add_cyl_col(col_body, castle.transform, Vector3(tx, 0.0, tz), 3.35, 16.5)
+			# Ring of 8 chamfered battlements around each round tower gallery
+			for k in range(8):
+				var a := (TAU / 8.0) * float(k)
+				var mp := Vector3(tx + cos(a) * 3.15, 17.05, tz + sin(a) * 3.15)
+				_add_chamfered_box_part(castle, mp, Vector3(0.95, 1.05, 0.95), 0.14, dark_stone_mat, null, castle.transform, false)
+			# Glowing arched arrow-slit windows facing outward
+			var win_z: float = float(tz) + (2.92 if float(tz) > 0.0 else -2.92)
+			_add_mesh_part(castle, slit_win_mesh, Vector3(tx, 9.8, win_z), glow_gold_mat, null, castle.transform, null, Vector3.ZERO, false)
+			_add_mesh_part(castle, castle_tower_spire, Vector3(tx, 16.6, tz), roof_blue_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_finial, Vector3(tx, 22.45, tz), gold_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_flag, Vector3(tx + 0.08, 24.0, tz), banner_red_mat, null, castle.transform)
+
+	# Grand Inner Keep at north end with corner pinnacles, pitched gable roof, curved arch door & glowing lancet windows
+	_add_chamfered_box_part(castle, Vector3(0.0, 9.0, -8.0), Vector3(12.2, 18.0, 9.2), 0.35, stone_mat, col_body, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(0.0, 1.15, -8.0), Vector3(13.2, 2.5, 10.2), 0.32, dark_stone_mat, null, castle.transform, false)
+	for px in [-5.8, 5.8]:
+		for pz in [-12.3, -3.7]:
+			_add_mesh_part(castle, keep_pin_shaft, Vector3(px, 0.0, pz), stone_mat, null, castle.transform)
+			_add_mesh_part(castle, keep_pin_spire, Vector3(px, 18.4, pz), roof_blue_mat, null, castle.transform)
+			_add_mesh_part(castle, castle_finial, Vector3(px, 22.9, pz), gold_mat, null, castle.transform)
+	_add_mesh_part(castle, keep_door_arch, Vector3(0.0, 1.85, -3.28), dark_stone_mat, null, castle.transform)
+	_add_chamfered_box_part(castle, Vector3(0.0, 2.25, -3.45), Vector3(3.15, 4.5, 0.38), 0.06, wood_mat, null, castle.transform, false)
+	for wx in [-3.4, 0.0, 3.4]:
+		_add_mesh_part(castle, lancet_win_mesh, Vector3(wx, 11.4, -3.32), glow_gold_mat, null, castle.transform, null, Vector3.ZERO, false)
+	_add_chamfered_box_part(castle, Vector3(0.0, 17.85, -8.0), Vector3(13.0, 1.25, 10.0), 0.22, dark_stone_mat, null, castle.transform, false)
+	_add_mesh_part(castle, keep_gable_mesh, Vector3(0.0, 18.4, -8.0), roof_blue_mat, null, castle.transform)
+	_add_mesh_part(castle, keep_center_turret, Vector3(0.0, 21.8, -8.0), stone_mat, null, castle.transform)
+	_add_mesh_part(castle, keep_center_spire, Vector3(0.0, 25.0, -8.0), roof_blue_mat, null, castle.transform)
+	_add_mesh_part(castle, castle_finial, Vector3(0.0, 29.85, -8.0), gold_mat, null, castle.transform)
+	_add_mesh_part(castle, castle_flag, Vector3(0.08, 31.35, -8.0), banner_red_mat, null, castle.transform)
+
 	root.add_child(castle)
 	_spawn_chest(root, Vector3(castle_x - 10.0, _get_height(castle_x - 10.0, castle_z - 10.0), castle_z - 10.0), "royal_claymore", 200)
 	_spawn_chest(root, Vector3(castle_x + 10.0, _get_height(castle_x + 10.0, castle_z - 10.0), castle_z - 10.0), "royal_plate", 200)
 
-	# --- 2. OUTPOST KINGDOMS / VILLAGES ---
+	# --- 2. OUTPOST KINGDOMS / VILLAGES (pitched gable cottages on octagonal plazas) ---
 	var kingdoms := [
 		{"pos": Vector2(95.0, -25.0), "loot": "knights_pauldron"},
 		{"pos": Vector2(-105.0, 45.0), "loot": "ember_greatsword"},
 	]
 	for k in kingdoms:
 		var kp: Vector2 = k["pos"]
+		var k_center_y := _get_height(kp.x, kp.y)
+		_add_mesh_part(root, plaza_mesh, Vector3(kp.x, k_center_y - 0.14, kp.y), stone_mat, null, Transform3D.IDENTITY)
 		var house_offsets := [Vector2(-10, -8), Vector2(10, -6), Vector2(-11, 9), Vector2(9, 10)]
 		for ho in house_offsets:
 			var hx: float = kp.x + ho.x
 			var hz: float = kp.y + ho.y
 			var hy := _get_height(hx, hz)
 			var h := Node3D.new()
-			h.position = Vector3(hx, hy - 0.3, hz)
+			h.position = Vector3(hx, hy - 0.35, hz)
 			h.rotation.y = atan2(kp.x - hx, kp.y - hz)
-			_add_box_part(h, Vector3(0.0, 1.8, 0.0), Vector3(5.6, 3.8, 5.0), plaster_mat, col_body, h.transform)
-			_add_box_part(h, Vector3(0.0, 0.4, 0.0), Vector3(5.9, 0.9, 5.3), stone_mat, null, h.transform)
-			_add_box_part(h, Vector3(0.0, 4.3, 0.0), Vector3(6.6, 1.2, 6.0), roof_blue_mat, null, h.transform)
-			_add_box_part(h, Vector3(0.0, 5.4, 0.0), Vector3(4.2, 1.0, 3.8), roof_blue_mat, null, h.transform)
-			_add_box_part(h, Vector3(0.0, 1.2, 2.55), Vector3(1.2, 2.2, 0.2), wood_mat, null, h.transform)
+			_add_chamfered_box_part(h, Vector3(0.0, 0.50, 0.0), Vector3(6.05, 1.15, 5.45), 0.18, stone_mat, null, h.transform, false)
+			_add_chamfered_box_part(h, Vector3(0.0, 2.05, 0.0), Vector3(5.6, 3.3, 5.0), 0.14, plaster_mat, col_body, h.transform)
+			for bx in [-2.82, 2.82]:
+				for bz in [-2.52, 2.52]:
+					_add_mesh_part(h, cottage_post_mesh, Vector3(bx, 0.0, bz), dark_wood_mat, null, h.transform)
+			_add_chamfered_box_part(h, Vector3(0.0, 3.62, 0.0), Vector3(6.05, 0.28, 5.45), 0.08, wood_mat, null, h.transform, false)
+			_add_mesh_part(h, cottage_roof_mesh, Vector3(0.0, 3.75, 0.0), roof_blue_mat, null, h.transform)
+			_add_mesh_part(h, chimney_mesh, Vector3(1.55, 4.35, -1.15), stone_mat, null, h.transform)
+			_add_mesh_part(h, chimney_cap_mesh, Vector3(1.55, 7.12, -1.15), dark_stone_mat, null, h.transform)
+			# Arched framed timber door & warm arched glowing windows
+			_add_mesh_part(h, cottage_door_arch, Vector3(0.0, 0.72, 2.52), stone_mat, null, h.transform)
+			_add_chamfered_box_part(h, Vector3(0.0, 1.32, 2.55), Vector3(1.22, 2.15, 0.24), 0.05, wood_mat, null, h.transform, false)
+			_add_mesh_part(h, cottage_win_mesh, Vector3(-1.65, 1.85, 2.56), glow_gold_mat, null, h.transform, null, Vector3.ZERO, false)
+			_add_mesh_part(h, cottage_win_mesh, Vector3(1.65, 1.85, 2.56), glow_gold_mat, null, h.transform, null, Vector3.ZERO, false)
 			root.add_child(h)
-		# Central lantern pillar & kingdom treasure chest.
 		var ly := _get_height(kp.x, kp.y)
 		_add_stone_lantern(root, col_body, Vector3(kp.x, ly, kp.y), stone_mat, glow_gold_mat)
 		_spawn_chest(root, Vector3(kp.x + 3.2, _get_height(kp.x + 3.2, kp.y + 1.5), kp.y + 1.5), String(k["loot"]), 160)
 
-	# --- 3. ATMOSPHERIC GRAVEYARDS ---
+	# --- 3. ATMOSPHERIC GRAVEYARDS (gothic arches, rounded headstones, rune obelisks) ---
 	var graveyards := [
 		{"pos": Vector2(-72.0, -88.0), "loot": "cryptbone_mail"},
 		{"pos": Vector2(58.0, 92.0), "loot": "moonlight_cleaver"},
 		{"pos": Vector2(132.0, 85.0), "loot": "ember_draught"},
 	]
+	var headstone_meshes: Array[ArrayMesh] = [
+		StructureBuilder.build_rounded_headstone(0.88, 1.55, 0.34, 7),
+		StructureBuilder.build_rounded_headstone(0.76, 1.85, 0.30, 8),
+		StructureBuilder.build_rounded_headstone(0.96, 1.32, 0.38, 6),
+	]
 	for g in graveyards:
 		var gp: Vector2 = g["pos"]
 		var gy := _get_height(gp.x, gp.y)
-		# Stone entrance arch
+		# Sculpted Gothic Entrance Arch with twin mini-spires
 		var arch := Node3D.new()
-		arch.position = Vector3(gp.x, gy - 0.15, gp.y + 12.0)
-		_add_box_part(arch, Vector3(-3.0, 2.5, 0.0), Vector3(1.1, 5.2, 1.1), dark_stone_mat, col_body, arch.transform)
-		_add_box_part(arch, Vector3(3.0, 2.5, 0.0), Vector3(1.1, 5.2, 1.1), dark_stone_mat, col_body, arch.transform)
-		_add_box_part(arch, Vector3(0.0, 5.3, 0.0), Vector3(7.6, 0.9, 1.3), dark_stone_mat, null, arch.transform)
+		arch.position = Vector3(gp.x, gy - 0.18, gp.y + 12.0)
+		for side in [-1.0, 1.0]:
+			var ax: float = side * 3.1
+			_add_mesh_part(arch, crypt_pillar_mesh, Vector3(ax, 0.0, 0.0), dark_stone_mat, null, arch.transform)
+			_add_mesh_part(arch, crypt_spire_mesh, Vector3(ax, 5.15, 0.0), dark_stone_mat, null, arch.transform)
+			_add_cyl_col(col_body, arch.transform, Vector3(ax, 0.0, 0.0), 0.72, 5.4)
+		_add_mesh_part(arch, crypt_arch_mesh, Vector3(0.0, 4.35, 0.0), dark_stone_mat, null, arch.transform)
 		root.add_child(arch)
-		# Rows of carved tombstones & eerie lanterns
+
+		# Carved rounded/pointed headstones on beveled plinths with tapered crosses
+		var idx := 0
 		for gx_i in [-6.0, -2.5, 2.5, 6.0]:
 			for gz_i in [-6.0, -1.5, 3.0]:
 				var tx: float = gp.x + gx_i + sin(gx_i * 2.1 + gz_i) * 0.45
 				var tz: float = gp.y + gz_i + cos(gz_i * 1.9 + gx_i) * 0.45
 				var ty := _get_height(tx, tz)
 				var tomb := Node3D.new()
-				tomb.position = Vector3(tx, ty - 0.1, tz)
+				tomb.position = Vector3(tx, ty - 0.12, tz)
 				tomb.rotation.y = sin(tx + tz) * 0.25
 				tomb.rotation.z = cos(tx * 0.7) * 0.08
-				_add_box_part(tomb, Vector3(0.0, 0.75, 0.0), Vector3(0.85, 1.5, 0.34), stone_mat, col_body, tomb.transform)
-				_add_box_part(tomb, Vector3(0.0, 1.58, 0.0), Vector3(0.55, 0.34, 0.30), dark_stone_mat, null, tomb.transform)
+				_add_chamfered_box_part(tomb, Vector3(0.0, 0.14, 0.0), Vector3(1.12, 0.30, 0.56), 0.06, dark_stone_mat, null, tomb.transform, false)
+				_add_mesh_part(tomb, headstone_meshes[idx % headstone_meshes.size()], Vector3(0.0, 0.22, 0.0), stone_mat, null, tomb.transform)
+				_add_cyl_col(col_body, tomb.transform, Vector3.ZERO, 0.46, 1.55)
+				if idx % 2 == 0:
+					_add_chamfered_box_part(tomb, Vector3(0.0, 2.02, 0.0), Vector3(0.16, 0.68, 0.16), 0.04, dark_stone_mat, null, tomb.transform, false)
+					_add_chamfered_box_part(tomb, Vector3(0.0, 2.08, 0.0), Vector3(0.52, 0.14, 0.14), 0.03, dark_stone_mat, null, tomb.transform, false)
 				root.add_child(tomb)
-		# Central obelisk & graveyard chest
-		_add_box_part(root, Vector3(gp.x, gy + 2.8, gp.y - 9.0), Vector3(1.6, 6.2, 1.6), dark_stone_mat, col_body, Transform3D.IDENTITY)
+				idx += 1
+
+		# Chamfered perimeter walls with sculpted corner piers & pyramid caps
+		_add_chamfered_box_part(root, Vector3(gp.x, gy + 0.68, gp.y - 12.0), Vector3(18.0, 1.55, 0.96), 0.14, dark_stone_mat, col_body, Transform3D.IDENTITY)
+		_add_chamfered_box_part(root, Vector3(gp.x - 9.0, gy + 0.68, gp.y), Vector3(0.96, 1.55, 24.0), 0.14, dark_stone_mat, col_body, Transform3D.IDENTITY)
+		_add_chamfered_box_part(root, Vector3(gp.x + 9.0, gy + 0.68, gp.y), Vector3(0.96, 1.55, 24.0), 0.14, dark_stone_mat, col_body, Transform3D.IDENTITY)
+		for cx in [-9.0, 9.0]:
+			for cz in [-12.0, 12.0]:
+				var px: float = gp.x + cx
+				var pz: float = gp.y + cz
+				_add_mesh_part(root, grave_pier_mesh, Vector3(px, gy - 0.12, pz), stone_mat, null, Transform3D.IDENTITY)
+				_add_mesh_part(root, grave_pier_cap, Vector3(px, gy + 1.98, pz), dark_stone_mat, null, Transform3D.IDENTITY)
+
+		# Layered octagonal dais + tapered 8-sided rune obelisk
+		_add_mesh_part(root, obelisk_dais_a, Vector3(gp.x, gy - 0.12, gp.y - 9.0), stone_mat, null, Transform3D.IDENTITY)
+		_add_mesh_part(root, obelisk_dais_b, Vector3(gp.x, gy + 0.48, gp.y - 9.0), dark_stone_mat, null, Transform3D.IDENTITY)
+		_add_mesh_part(root, obelisk_shaft, Vector3(gp.x, gy + 1.05, gp.y - 9.0), dark_stone_mat, null, Transform3D.IDENTITY)
+		_add_cyl_col(col_body, Transform3D.IDENTITY, Vector3(gp.x, gy, gp.y - 9.0), 1.45, 7.2)
+		_add_mesh_part(root, rune_bar_mesh, Vector3(gp.x, gy + 3.65, gp.y - 8.15), glow_green_mat, null, Transform3D.IDENTITY, null, Vector3.ZERO, false)
+		_add_mesh_part(root, rune_bar_mesh, Vector3(gp.x, gy + 3.65, gp.y - 9.85), glow_green_mat, null, Transform3D.IDENTITY, null, Vector3.ZERO, false)
+
 		_add_stone_lantern(root, col_body, Vector3(gp.x - 4.8, _get_height(gp.x - 4.8, gp.y + 9.0), gp.y + 9.0), dark_stone_mat, glow_green_mat)
 		_add_stone_lantern(root, col_body, Vector3(gp.x + 4.8, _get_height(gp.x + 4.8, gp.y + 9.0), gp.y + 9.0), dark_stone_mat, glow_green_mat)
 		_spawn_chest(root, Vector3(gp.x, _get_height(gp.x, gp.y - 6.0), gp.y - 6.0), String(g["loot"]), 180)
@@ -1509,6 +2088,7 @@ func _spawn_bonfire(parent: Node3D, id: String, title: String, x: float, z: floa
 
 func _spawn_chest(parent: Node3D, pos: Vector3, item_id: String, bonus_souls: int) -> void:
 	var chest := StaticBody3D.new()
+	chest.name = "Chest_%s_%d_%d" % [item_id, int(round(pos.x)), int(round(pos.z))]
 	chest.set_script(LootChestScript)
 	chest.set("loot_item_id", item_id)
 	chest.set("souls_bonus", bonus_souls)

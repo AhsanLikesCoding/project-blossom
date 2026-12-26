@@ -23,6 +23,13 @@ void fragment() {
 	float shade = smoothstep(0.06, 0.90, up);
 	vec3 col = mix(coat * shadow_tint, coat * 1.05, shade);
 
+	// Subtle stylized low-poly facet crispness blended softly over smooth velvet fur.
+	vec3 flat_n = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
+	if (dot(flat_n, NORMAL) < 0.0) {
+		flat_n = -flat_n;
+	}
+	NORMAL = normalize(mix(NORMAL, flat_n, 0.32));
+
 	float fresnel = pow(1.0 - max(dot(NORMAL, VIEW), 0.0), 3.0);
 	ALBEDO = mix(col, vec3(1.0, 0.14, 0.10), hit_flash);
 	ROUGHNESS = mix(0.95, fur_roughness, shade);

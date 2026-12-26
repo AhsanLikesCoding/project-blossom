@@ -179,6 +179,54 @@ const FOX_SKINS := [
 		"dark": Color(0.24, 0.18, 0.12),
 		"eye": Color(0.08, 0.10, 0.07),
 	},
+	{
+		"name": "Timber Wolf",
+		"primary": Color(0.42, 0.37, 0.31),
+		"fluff": Color(0.84, 0.80, 0.72),
+		"dark": Color(0.16, 0.14, 0.13),
+		"eye": Color(0.94, 0.72, 0.22),
+		"is_wolf": true,
+	},
+	{
+		"name": "Silver Direwolf",
+		"primary": Color(0.68, 0.71, 0.76),
+		"fluff": Color(0.94, 0.95, 0.98),
+		"dark": Color(0.24, 0.26, 0.30),
+		"eye": Color(0.46, 0.82, 1.0),
+		"is_wolf": true,
+	},
+	{
+		"name": "Frostfang Wolf",
+		"primary": Color(0.56, 0.74, 0.88),
+		"fluff": Color(0.94, 0.98, 1.0),
+		"dark": Color(0.18, 0.26, 0.38),
+		"eye": Color(0.28, 0.96, 1.0),
+		"is_wolf": true,
+	},
+	{
+		"name": "Crimson Alpha",
+		"primary": Color(0.52, 0.13, 0.16),
+		"fluff": Color(0.82, 0.76, 0.76),
+		"dark": Color(0.10, 0.06, 0.08),
+		"eye": Color(1.0, 0.62, 0.16),
+		"is_wolf": true,
+	},
+	{
+		"name": "Obsidian Nightwolf",
+		"primary": Color(0.11, 0.11, 0.15),
+		"fluff": Color(0.36, 0.32, 0.46),
+		"dark": Color(0.04, 0.04, 0.06),
+		"eye": Color(0.92, 0.78, 1.0),
+		"is_wolf": true,
+	},
+	{
+		"name": "Stormhowl Wolf",
+		"primary": Color(0.28, 0.38, 0.50),
+		"fluff": Color(0.82, 0.88, 0.96),
+		"dark": Color(0.11, 0.14, 0.22),
+		"eye": Color(0.34, 0.96, 0.82),
+		"is_wolf": true,
+	},
 ]
 
 # Networking state for remote interpolation.
@@ -188,11 +236,36 @@ var _remote_facing: float = 0.0
 var _remote_speed: float = 0.0
 var _remote_on_floor: bool = true
 var _remote_vel_y: float = 0.0
+var _remote_resting: bool = false
 var _current_skin_id: int = 0
 var _smooth_fur_mat: ShaderMaterial = null
 var _fur_mats: Array[ShaderMaterial] = []
 var _hit_flash_timer: float = 0.0
 var _smooth_built: bool = false
+var _ear_l: Node3D = null
+var _ear_r: Node3D = null
+var _eye_l: Node3D = null
+var _eye_r: Node3D = null
+var _pouch: Node3D = null
+var _ear_l_base_rot: Vector3 = Vector3.ZERO
+var _ear_r_base_rot: Vector3 = Vector3.ZERO
+var _pouch_base_rot: Vector3 = Vector3.ZERO
+var _prev_facing: float = 0.0
+var _turn_rate: float = 0.0
+var _prev_horiz_speed: float = 0.0
+var _accel_pitch: float = 0.0
+var _tail_spring_y: float = 0.0
+var _tail_vel_y: float = 0.0
+var _dash_anim_timer: float = 0.0
+var _dash_anim_duration: float = 0.30
+var _dash_is_back: bool = false
+var _flinch_timer: float = 0.0
+var _flinch_side: float = 1.0
+var _block_recoil_timer: float = 0.0
+var _parry_whip_timer: float = 0.0
+var _blink_timer: float = 2.8
+var _blink_phase: float = 0.0
+var _step_dust_cd: float = 0.0
 
 
 func _enter_tree() -> void:
@@ -223,6 +296,8 @@ func _ready() -> void:
 	flasks = max_flasks
 	_remote_pos = global_position
 	_build_seamless_fox_body()
+	_setup_anim_parts()
+	_prev_facing = _visual.rotation.y
 	apply_skin(_current_skin_id)
 	_apply_equipment_stats()
 
@@ -292,9 +367,11 @@ func take_damage(amount: float, knockback_dir: Vector3 = Vector3.ZERO, attacker:
 		if pressed_during_swing and _block_held_time <= _parry_window:
 			# PERFECT DEFLECT / PARRY!
 			_parry_flash_timer = 0.35
+			_parry_whip_timer = 0.34
 			_riposte_timer = 2.2
 			_riposte_target = attacker
 			stamina = minf(max_stamina, stamina + 18.0)
+			_body_pivot.scale = Vector3(1.14, 0.88, 1.14)
 			if _slash_mat:
 				_slash_mat.albedo_color = Color(1.0, 0.96, 0.55, 0.95)
 			_slash_arc.visible = true
@@ -310,6 +387,8 @@ func take_damage(amount: float, knockback_dir: Vector3 = Vector3.ZERO, attacker:
 			# Standard Block: holding before the enemy attacked or outside the parry window.
 			_spend_stamina(12.0)
 			health = maxf(0.0, health - amount * 0.25)
+			_block_recoil_timer = 0.22
+			_body_pivot.scale = Vector3(1.10, 0.90, 0.92)
 			_add_screen_shake(0.14, 0.14)
 			_spawn_burst(global_position + Vector3(0.0, 0.8, 0.0), Color(0.76, 0.88, 1.0), 10, 4.8, 0.08, 0.28)
 			if _sfx:
@@ -325,7 +404,11 @@ func take_damage(amount: float, knockback_dir: Vector3 = Vector3.ZERO, attacker:
 	health = maxf(0.0, health - amount * (1.0 - _armor_defense))
 	_invuln_timer = 0.55
 	_hit_flash_timer = 0.24
+	_flinch_timer = 0.28
+	_flinch_side = -1.0 if _burst_rng.randf() < 0.5 else 1.0
 	_set_fox_hit_flash(1.0)
+	if _is_networked():
+		_rpc_sync_hit_flash.rpc()
 	_add_screen_shake(0.28, 0.22)
 	_trigger_hitstop(42)
 	_spawn_burst(global_position + Vector3(0.0, 0.75, 0.0), Color(1.0, 0.26, 0.22), 14, 5.2, 0.10, 0.32)
@@ -661,6 +744,156 @@ func _apply_equipment_stats() -> void:
 			cm.albedo_color = a.get("collar_color", Color(0.32, 0.16, 0.11))
 			cm.roughness = 0.72
 			collar.material_override = cm
+	_rebuild_armor_visuals(equipped_armor)
+	if is_multiplayer_authority() and _is_networked():
+		_broadcast_appearance()
+
+
+func _clear_armor_group(parent_node: Node3D) -> void:
+	if not parent_node:
+		return
+	var old := parent_node.get_node_or_null("ArmorVisual")
+	if old:
+		parent_node.remove_child(old)
+		old.queue_free()
+
+
+func _add_armor_box(parent_node: Node3D, pos: Vector3, sz: Vector3, rot: Vector3, mat: Material) -> void:
+	var m := BoxMesh.new()
+	m.size = sz
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent_node.add_child(mi)
+
+
+func _add_armor_sphere(parent_node: Node3D, pos: Vector3, radius: float, scl: Vector3, mat: Material) -> void:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = 12
+	m.rings = 8
+	var mi := MeshInstance3D.new()
+	mi.mesh = m
+	mi.position = pos
+	mi.scale = scl
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	parent_node.add_child(mi)
+
+
+func _make_armor_mat(col: Color, metallic: float, roughness: float, emission_col: Color = Color.BLACK, emission_energy: float = 0.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = col
+	m.metallic = metallic
+	m.roughness = roughness
+	if emission_energy > 0.0:
+		m.emission_enabled = true
+		m.emission = emission_col
+		m.emission_energy_multiplier = emission_energy
+	return m
+
+
+func _rebuild_armor_visuals(armor_id: String) -> void:
+	_clear_armor_group(_body_pivot)
+	_clear_armor_group(_head_pivot)
+	for leg in [_leg_fl, _leg_fr, _leg_bl, _leg_br]:
+		_clear_armor_group(leg)
+	if armor_id == "traveler_fur" or armor_id == "":
+		return
+
+	var body_a := Node3D.new()
+	body_a.name = "ArmorVisual"
+	_body_pivot.add_child(body_a)
+
+	var head_a := Node3D.new()
+	head_a.name = "ArmorVisual"
+	_head_pivot.add_child(head_a)
+
+	if armor_id == "knights_pauldron":
+		var steel := _make_armor_mat(Color(0.62, 0.65, 0.72), 0.85, 0.30)
+		var trim := _make_armor_mat(Color(0.32, 0.34, 0.40), 0.78, 0.38)
+		# Shoulder pauldrons
+		_add_armor_sphere(body_a, Vector3(-0.33, 0.14, -0.22), 0.17, Vector3(0.85, 0.75, 1.25), steel)
+		_add_armor_sphere(body_a, Vector3(0.33, 0.14, -0.22), 0.17, Vector3(0.85, 0.75, 1.25), steel)
+		# Front breastplate & back strap
+		_add_armor_box(body_a, Vector3(0.0, 0.04, -0.50), Vector3(0.42, 0.28, 0.10), Vector3(-0.22, 0.0, 0.0), steel)
+		_add_armor_box(body_a, Vector3(0.0, 0.31, -0.02), Vector3(0.46, 0.06, 0.48), Vector3.ZERO, trim)
+		_add_armor_box(body_a, Vector3(0.0, 0.33, -0.20), Vector3(0.14, 0.08, 0.36), Vector3.ZERO, steel)
+
+	elif armor_id == "cryptbone_mail":
+		var bone := _make_armor_mat(Color(0.86, 0.82, 0.72), 0.12, 0.68)
+		var iron := _make_armor_mat(Color(0.24, 0.24, 0.28), 0.82, 0.40)
+		# Bone ribcage flank plates & shoulder spikes
+		for rz in [-0.18, 0.02, 0.20]:
+			_add_armor_box(body_a, Vector3(-0.33, 0.08, rz), Vector3(0.07, 0.22, 0.07), Vector3(0.2, 0.0, -0.32), bone)
+			_add_armor_box(body_a, Vector3(0.33, 0.08, rz), Vector3(0.07, 0.22, 0.07), Vector3(0.2, 0.0, 0.32), bone)
+		_add_armor_sphere(body_a, Vector3(-0.34, 0.16, -0.22), 0.16, Vector3(0.8, 0.7, 1.1), bone)
+		_add_armor_sphere(body_a, Vector3(0.34, 0.16, -0.22), 0.16, Vector3(0.8, 0.7, 1.1), bone)
+		_add_armor_box(body_a, Vector3(0.0, 0.04, -0.50), Vector3(0.40, 0.30, 0.09), Vector3(-0.20, 0.0, 0.0), iron)
+		_add_armor_box(body_a, Vector3(0.0, 0.05, -0.55), Vector3(0.16, 0.22, 0.05), Vector3(-0.20, 0.0, 0.0), bone)
+		# Bone brow crest on forehead
+		_add_armor_box(head_a, Vector3(0.0, 0.23, -0.18), Vector3(0.32, 0.07, 0.12), Vector3(0.25, 0.0, 0.0), bone)
+		_add_armor_box(head_a, Vector3(0.0, 0.28, -0.12), Vector3(0.09, 0.14, 0.08), Vector3(-0.35, 0.0, 0.0), bone)
+
+	elif armor_id == "royal_plate":
+		var silver := _make_armor_mat(Color(0.84, 0.86, 0.90), 0.92, 0.20)
+		var gold := _make_armor_mat(Color(0.96, 0.76, 0.24), 0.94, 0.22)
+		# Broad gilded shoulder pauldrons
+		_add_armor_sphere(body_a, Vector3(-0.35, 0.15, -0.22), 0.19, Vector3(0.92, 0.82, 1.32), silver)
+		_add_armor_sphere(body_a, Vector3(0.35, 0.15, -0.22), 0.19, Vector3(0.92, 0.82, 1.32), silver)
+		_add_armor_box(body_a, Vector3(-0.37, 0.22, -0.22), Vector3(0.14, 0.06, 0.34), Vector3(0.0, 0.0, -0.35), gold)
+		_add_armor_box(body_a, Vector3(0.37, 0.22, -0.22), Vector3(0.14, 0.06, 0.34), Vector3(0.0, 0.0, 0.35), gold)
+		# Chestplate + heraldic gold cross
+		_add_armor_box(body_a, Vector3(0.0, 0.04, -0.51), Vector3(0.46, 0.32, 0.11), Vector3(-0.22, 0.0, 0.0), silver)
+		_add_armor_box(body_a, Vector3(0.0, 0.04, -0.57), Vector3(0.07, 0.24, 0.04), Vector3(-0.22, 0.0, 0.0), gold)
+		_add_armor_box(body_a, Vector3(0.0, 0.08, -0.57), Vector3(0.24, 0.06, 0.04), Vector3(-0.22, 0.0, 0.0), gold)
+		# Back dorsal cuirass
+		_add_armor_box(body_a, Vector3(0.0, 0.33, 0.0), Vector3(0.50, 0.08, 0.62), Vector3.ZERO, silver)
+		_add_armor_box(body_a, Vector3(0.0, 0.37, 0.0), Vector3(0.12, 0.06, 0.64), Vector3.ZERO, gold)
+		# Royal forehead circlet/crest
+		_add_armor_box(head_a, Vector3(0.0, 0.24, -0.17), Vector3(0.36, 0.07, 0.12), Vector3(0.22, 0.0, 0.0), gold)
+		_add_armor_box(head_a, Vector3(0.0, 0.32, -0.16), Vector3(0.10, 0.16, 0.06), Vector3(0.12, 0.0, 0.0), gold)
+		# Leg greaves
+		for leg in [_leg_fl, _leg_fr, _leg_bl, _leg_br]:
+			var la := Node3D.new()
+			la.name = "ArmorVisual"
+			_add_armor_box(la, Vector3(0.0, -0.22, 0.0), Vector3(0.17, 0.22, 0.17), Vector3.ZERO, silver)
+			_add_armor_box(la, Vector3(0.0, -0.14, 0.0), Vector3(0.19, 0.045, 0.19), Vector3.ZERO, gold)
+			leg.add_child(la)
+
+	elif armor_id == "sovereign_aegis":
+		var obsidian := _make_armor_mat(Color(0.14, 0.12, 0.18), 0.90, 0.22)
+		var rosegold := _make_armor_mat(Color(0.96, 0.56, 0.68), 0.94, 0.18)
+		var gem := _make_armor_mat(Color(1.0, 0.42, 0.72), 0.35, 0.08, Color(1.0, 0.36, 0.68), 2.2)
+		# Winged obsidian & rose-gold shoulder pauldrons
+		_add_armor_sphere(body_a, Vector3(-0.36, 0.16, -0.22), 0.20, Vector3(0.95, 0.85, 1.38), obsidian)
+		_add_armor_sphere(body_a, Vector3(0.36, 0.16, -0.22), 0.20, Vector3(0.95, 0.85, 1.38), obsidian)
+		_add_armor_box(body_a, Vector3(-0.44, 0.28, -0.16), Vector3(0.06, 0.28, 0.42), Vector3(-0.28, 0.0, -0.45), rosegold)
+		_add_armor_box(body_a, Vector3(0.44, 0.28, -0.16), Vector3(0.06, 0.28, 0.42), Vector3(-0.28, 0.0, 0.45), rosegold)
+		# Radiant breastplate + glowing blossom gem
+		_add_armor_box(body_a, Vector3(0.0, 0.04, -0.51), Vector3(0.48, 0.34, 0.12), Vector3(-0.22, 0.0, 0.0), obsidian)
+		_add_armor_box(body_a, Vector3(0.0, 0.05, -0.57), Vector3(0.32, 0.22, 0.04), Vector3(-0.22, 0.0, 0.0), rosegold)
+		_add_armor_sphere(body_a, Vector3(0.0, 0.05, -0.60), 0.068, Vector3(1.0, 1.2, 0.7), gem)
+		# Dorsal sovereign plate & crest wings
+		_add_armor_box(body_a, Vector3(0.0, 0.34, 0.0), Vector3(0.52, 0.09, 0.66), Vector3.ZERO, obsidian)
+		_add_armor_box(body_a, Vector3(0.0, 0.39, 0.0), Vector3(0.14, 0.06, 0.68), Vector3.ZERO, rosegold)
+		_add_armor_sphere(body_a, Vector3(0.0, 0.42, -0.10), 0.055, Vector3.ONE, gem)
+		# Sovereign horned petal crown
+		_add_armor_box(head_a, Vector3(0.0, 0.24, -0.17), Vector3(0.38, 0.07, 0.12), Vector3(0.22, 0.0, 0.0), rosegold)
+		_add_armor_box(head_a, Vector3(-0.15, 0.34, -0.14), Vector3(0.06, 0.20, 0.06), Vector3(-0.15, 0.0, 0.38), rosegold)
+		_add_armor_box(head_a, Vector3(0.15, 0.34, -0.14), Vector3(0.06, 0.20, 0.06), Vector3(-0.15, 0.0, -0.38), rosegold)
+		_add_armor_sphere(head_a, Vector3(0.0, 0.30, -0.20), 0.055, Vector3.ONE, gem)
+		# Glowing leg greaves
+		for leg in [_leg_fl, _leg_fr, _leg_bl, _leg_br]:
+			var la := Node3D.new()
+			la.name = "ArmorVisual"
+			_add_armor_box(la, Vector3(0.0, -0.22, 0.0), Vector3(0.18, 0.24, 0.18), Vector3.ZERO, obsidian)
+			_add_armor_box(la, Vector3(0.0, -0.14, 0.0), Vector3(0.20, 0.05, 0.20), Vector3.ZERO, rosegold)
+			leg.add_child(la)
 
 
 func get_nearby_bonfire() -> Node3D:
@@ -722,11 +955,15 @@ func sit_at_bonfire(bf: Node3D) -> void:
 	var net := scene_root.get_node_or_null("NetworkManager") if scene_root else get_node_or_null("../../NetworkManager")
 	if net and net.has_method("open_bonfire_menu"):
 		net.open_bonfire_menu(bf)
+	if is_multiplayer_authority() and _is_networked():
+		_broadcast_appearance()
 
 
 func stand_up_from_bonfire() -> void:
 	_resting_bonfire = null
 	_attach_sword_to_mouth(false)
+	if is_multiplayer_authority() and _is_networked():
+		_broadcast_appearance()
 
 
 func try_interact_nearby() -> bool:
@@ -750,6 +987,10 @@ func try_interact_nearby() -> bool:
 				_active_bonfire_id = String(bf.bonfire_id)
 				_heal_glow_timer = maxf(_heal_glow_timer, 1.1)
 				loot_received.emit("BONFIRE LIT: %s" % String(bf.display_name))
+				var scene_root := get_tree().current_scene if get_tree() else null
+				var net := scene_root.get_node_or_null("NetworkManager") if scene_root else get_node_or_null("../../NetworkManager")
+				if net and net.has_method("notify_bonfire_lit"):
+					net.notify_bonfire_lit(String(bf.bonfire_id))
 			return true
 		sit_at_bonfire(bf)
 		return true
@@ -774,6 +1015,28 @@ func get_nearby_chest() -> Node3D:
 	return null
 
 
+func _setup_anim_parts() -> void:
+	_ear_l = _head_pivot.get_node_or_null("EarLeft") as Node3D
+	_ear_r = _head_pivot.get_node_or_null("EarRight") as Node3D
+	if _ear_l:
+		for n_name in ["EarLeftInner", "EarLeftFluff", "EarLeftTip"]:
+			var ch := _head_pivot.get_node_or_null(n_name) as Node3D
+			if ch:
+				ch.reparent(_ear_l, true)
+		_ear_l_base_rot = _ear_l.rotation
+	if _ear_r:
+		for n_name in ["EarRightInner", "EarRightFluff", "EarRightTip"]:
+			var ch := _head_pivot.get_node_or_null(n_name) as Node3D
+			if ch:
+				ch.reparent(_ear_r, true)
+		_ear_r_base_rot = _ear_r.rotation
+	_eye_l = _head_pivot.get_node_or_null("EyeLeft") as Node3D
+	_eye_r = _head_pivot.get_node_or_null("EyeRight") as Node3D
+	_pouch = _body_pivot.get_node_or_null("LootPouch") as Node3D
+	if _pouch:
+		_pouch_base_rot = _pouch.rotation
+
+
 func _attach_smooth_mesh(parent_node: Node3D, node_name: String, mesh: ArrayMesh) -> void:
 	var mi := MeshInstance3D.new()
 	mi.name = node_name
@@ -788,6 +1051,8 @@ func apply_skin(skin_id: int) -> void:
 	if not is_inside_tree():
 		return
 	var skin: Dictionary = FOX_SKINS[_current_skin_id]
+	var is_wolf: bool = bool(skin.get("is_wolf", false))
+	_visual.scale = Vector3(1.14, 1.12, 1.14) if is_wolf else Vector3.ONE
 
 	if _smooth_fur_mat:
 		_smooth_fur_mat.set_shader_parameter("base_color", skin["primary"])
@@ -928,8 +1193,29 @@ func apply_skin(skin_id: int) -> void:
 			mesh.material_override = eye_mat
 
 
+func cancel_mouse_orbit() -> void:
+	_orbiting = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _is_any_ui_open() -> bool:
+	var scene_root := get_tree().current_scene if get_tree() else null
+	var ui := scene_root.get_node_or_null("LobbyUI") if scene_root else get_node_or_null("../../LobbyUI")
+	if not ui:
+		return false
+	for overlay_name in ["MenuRoot", "PauseOverlay", "BonfireOverlay", "WorldMapOverlay", "DeathOverlay", "LoadingOverlay"]:
+		var n := ui.get_node_or_null(overlay_name) as CanvasItem
+		if n and n.visible:
+			return true
+	return false
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_multiplayer_authority() or _dead:
+		return
+	if _is_any_ui_open():
+		if _orbiting:
+			cancel_mouse_orbit()
 		return
 	if event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
@@ -1016,8 +1302,8 @@ func _execute_critical_riposte(target: Node3D) -> void:
 	_blocking = false
 	_attacking = true
 	_attack_timer = 0.0
-	_attack_type = 2
-	_active_attack_duration = 0.62
+	_attack_type = 4
+	_active_attack_duration = 0.66
 	_hit_enemies_this_swing.clear()
 	var to_t := target.global_position - global_position
 	to_t.y = 0.0
@@ -1035,7 +1321,7 @@ func _execute_critical_riposte(target: Node3D) -> void:
 	_trigger_hitstop(105)
 	_add_screen_shake(0.42, 0.32)
 	_fov_punch = 8.0
-	_spawn_burst(_riposte_target.global_position + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.85, 0.24), 26, 9.0, 0.14, 0.52)
+	_spawn_burst(target.global_position + Vector3(0.0, 0.9, 0.0), Color(1.0, 0.85, 0.24), 26, 9.0, 0.14, 0.52)
 	if _sfx:
 		_sfx.play("smash", 0.05, -1.5)
 
@@ -1104,6 +1390,9 @@ func _trigger_dash() -> void:
 	velocity.z = dash_dir.z * dash_speed
 	if is_on_floor():
 		velocity.y = 4.2 if is_back_dash else 4.6
+	_dash_anim_duration = 0.32 if is_back_dash else 0.34
+	_dash_anim_timer = _dash_anim_duration
+	_dash_is_back = is_back_dash
 	if is_back_dash:
 		_dodge_invuln_timer = maxf(_dodge_invuln_timer, 0.26)
 		_body_pivot.rotation.x = 0.28
@@ -1124,14 +1413,14 @@ func _start_attack(step: int, attack_type: int = 0) -> void:
 	_attacking = true
 	_attack_timer = 0.0
 	_attack_type = attack_type
-	_combo_step = step % 2
+	_combo_step = step % 3
 	_attack_queued = false
 	_hit_enemies_this_swing.clear()
 	if _sfx:
 		_sfx.play("swing", 0.12, -5.5 if attack_type == 0 else -3.0)
 	match attack_type:
-		0: # Light cleave
-			_active_attack_duration = attack_duration
+		0: # 3-hit Sif light combo (finisher is slightly weightier!)
+			_active_attack_duration = attack_duration * (1.16 if _combo_step == 2 else 1.0)
 		1: # Heavy 360 spin slam
 			_active_attack_duration = heavy_duration
 		2: # Power blossom dash-cleave
@@ -1141,11 +1430,13 @@ func _start_attack(step: int, attack_type: int = 0) -> void:
 
 	if is_multiplayer_authority():
 		var forward := -_visual.global_transform.basis.z.normalized()
-		var lunge := attack_lunge_speed
-		if attack_type == 1:
+		var lunge := attack_lunge_speed * (1.28 if (attack_type == 0 and _combo_step == 2) else 1.0)
+		if attack_type == 0 and _combo_step == 2 and is_on_floor():
+			velocity.y = 4.4
+		elif attack_type == 1:
 			lunge = attack_lunge_speed * 0.85
 			if is_on_floor():
-				velocity.y = 4.2
+				velocity.y = 4.5
 		elif attack_type == 2:
 			lunge = attack_lunge_speed * 2.15
 		velocity.x += forward.x * lunge
@@ -1163,15 +1454,43 @@ func _rpc_trigger_attack(step: int, attack_type: int = 0) -> void:
 	_attacking = true
 	_attack_timer = 0.0
 	_attack_type = attack_type
-	_combo_step = step % 2
+	_combo_step = step % 3
 	_attack_queued = false
 	match attack_type:
 		0:
-			_active_attack_duration = attack_duration
+			_active_attack_duration = attack_duration * (1.16 if _combo_step == 2 else 1.0)
 		1:
 			_active_attack_duration = heavy_duration
 		2:
 			_active_attack_duration = power_duration
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_appearance(skin_id: int, weapon_id: String, armor_id: String, is_resting_now: bool) -> void:
+	if skin_id != _current_skin_id:
+		apply_skin(skin_id)
+	equipped_weapon = weapon_id
+	equipped_armor = armor_id
+	_apply_equipment_stats()
+	if is_resting_now and not _remote_resting:
+		_remote_resting = true
+		if _sword_pivot and _visual and _sword_pivot.get_parent() != _visual:
+			_sword_pivot.reparent(_visual, true)
+	elif not is_resting_now and _remote_resting:
+		_remote_resting = false
+		_attach_sword_to_mouth(false)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_sync_hit_flash() -> void:
+	_hit_flash_timer = 0.24
+	_set_fox_hit_flash(1.0)
+
+
+func _broadcast_appearance() -> void:
+	if not _is_networked() or not is_multiplayer_authority():
+		return
+	_rpc_sync_appearance.rpc(_current_skin_id, equipped_weapon, equipped_armor, _resting_bonfire != null)
 
 
 @rpc("authority", "call_remote", "unreliable_ordered")
@@ -1187,6 +1506,27 @@ func _physics_process(delta: float) -> void:
 	if not is_multiplayer_authority():
 		global_position = global_position.lerp(_remote_pos, clampf(14.0 * delta, 0.0, 1.0))
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, _remote_facing, clampf(14.0 * delta, 0.0, 1.0))
+		if _hit_flash_timer > 0.0:
+			_hit_flash_timer = maxf(0.0, _hit_flash_timer - delta)
+			_set_fox_hit_flash(clampf(_hit_flash_timer / 0.24, 0.0, 1.0))
+		if _remote_resting:
+			_idle_time += delta
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.42 + sin(_idle_time * 1.8) * 0.008, clampf(8.0 * delta, 0.0, 1.0))
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.72, clampf(8.0 * delta, 0.0, 1.0))
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -0.68 + sin(_idle_time * 1.5) * 0.025, clampf(6.0 * delta, 0.0, 1.0))
+			_leg_fl.position.x = lerpf(_leg_fl.position.x, -0.14, clampf(8.0 * delta, 0.0, 1.0))
+			_leg_fr.position.x = lerpf(_leg_fr.position.x, 0.14, clampf(8.0 * delta, 0.0, 1.0))
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.72, clampf(8.0 * delta, 0.0, 1.0))
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.72, clampf(8.0 * delta, 0.0, 1.0))
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 1.15, clampf(8.0 * delta, 0.0, 1.0))
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 1.15, clampf(8.0 * delta, 0.0, 1.0))
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.555, clampf(8.0 * delta, 0.0, 1.0))
+			_tail_pivot.rotation.y = lerpf(_tail_pivot.rotation.y, 2.214, clampf(7.0 * delta, 0.0, 1.0))
+			_tail_pivot.rotation.z = lerpf(_tail_pivot.rotation.z, -0.557, clampf(8.0 * delta, 0.0, 1.0))
+			if _sword_pivot and _sword_pivot.get_parent() == _visual:
+				_sword_pivot.position = _sword_pivot.position.lerp(Vector3(-0.78, 0.14, 0.10), clampf(7.0 * delta, 0.0, 1.0))
+				_sword_pivot.rotation = _sword_pivot.rotation.lerp(Vector3(0.04, 1.42, -0.10), clampf(7.0 * delta, 0.0, 1.0))
+			return
 		_animate_fox(delta, _remote_speed, _remote_on_floor, _remote_vel_y)
 		_animate_attack(delta)
 		return
@@ -1198,16 +1538,25 @@ func _physics_process(delta: float) -> void:
 		velocity.x = lerpf(velocity.x, 0.0, clampf(4.5 * delta, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(4.5 * delta, 0.0, 1.0))
 		move_and_slide()
-		# Dramatic tumble roll onto the grass.
-		if _death_timer < 0.65:
-			var t := _death_timer / 0.65
-			var ease_t := 1.0 - pow(1.0 - t, 2.0)
+		# Multi-phase dramatic tumble roll onto the grass with natural limb relaxation.
+		if _death_timer < 0.72:
+			var t := _death_timer / 0.72
+			var ease_t := 1.0 - pow(1.0 - t, 2.4)
+			var bounce := sin(t * PI) * 0.16
 			_visual.rotation.z = lerpf(0.0, PI * 0.48 + TAU * 0.25, ease_t)
-			_body_pivot.position.y = lerpf(0.46, 0.28, ease_t)
-			_body_pivot.rotation.x = lerpf(0.0, 0.22, ease_t)
+			_body_pivot.position.y = lerpf(0.46, 0.27, ease_t) + bounce
+			_body_pivot.rotation.x = lerpf(0.0, 0.26, ease_t)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -0.30, 8.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.35, 8.0 * delta)
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.58, 7.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, 0.32, 7.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.66, 7.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, -0.25, 7.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, -0.40, 6.0 * delta)
+			_tail_pivot.rotation.y = lerpf(_tail_pivot.rotation.y, 0.38, 6.0 * delta)
 		else:
 			_visual.rotation.z = PI * 0.48 + TAU * 0.25
-			_body_pivot.position.y = 0.28
+			_body_pivot.position.y = 0.27
 		# Slowly orbit camera slightly higher during death screen.
 		_yaw += delta * 0.35
 		_camera_pivot.rotation = Vector3(clampf(_pitch, -0.55, -0.25), _yaw, 0.0)
@@ -1246,6 +1595,11 @@ func _physics_process(delta: float) -> void:
 		if _sword_pivot and _sword_pivot.get_parent() == _visual:
 			_sword_pivot.position = _sword_pivot.position.lerp(Vector3(-0.78, 0.14, 0.10), clampf(7.0 * delta, 0.0, 1.0))
 			_sword_pivot.rotation = _sword_pivot.rotation.lerp(Vector3(0.04, 1.42, -0.10), clampf(7.0 * delta, 0.0, 1.0))
+		_update_blink(delta)
+		if _ear_l and _ear_r:
+			var ear_sw := pow(maxf(0.0, sin(_idle_time * 1.1 + sin(_idle_time * 0.4) * 2.0)), 18.0) * 0.14
+			_ear_l.rotation.z = lerpf(_ear_l.rotation.z, _ear_l_base_rot.z + ear_sw, 8.0 * delta)
+			_ear_r.rotation.z = lerpf(_ear_r.rotation.z, _ear_r_base_rot.z - ear_sw * 0.5, 8.0 * delta)
 		_yaw += delta * 0.12
 		_camera_pivot.rotation = Vector3(clampf(_pitch, -0.45, -0.18), _yaw, 0.0)
 		return
@@ -1291,6 +1645,8 @@ func _physics_process(delta: float) -> void:
 	else:
 		_blocking = false
 		_block_held_time = 0.0
+	if _orbiting and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		cancel_mouse_orbit()
 	if _dodge_invuln_timer > 0.0:
 		_dodge_invuln_timer = maxf(0.0, _dodge_invuln_timer - delta)
 	if _invuln_timer > 0.0:
@@ -1487,80 +1843,243 @@ func _physics_process(delta: float) -> void:
 			_rpc_sync_state.rpc(global_position, _visual.rotation.y, horiz_speed, is_on_floor(), velocity.y)
 
 
+func _update_blink(delta: float) -> void:
+	if not _eye_l or not _eye_r:
+		return
+	if _blink_phase > 0.0:
+		_blink_phase = maxf(0.0, _blink_phase - delta)
+		var bt := 1.0 - (_blink_phase / 0.15)
+		var close_amt := sin(bt * PI)
+		var sy := lerpf(1.16, 0.12, close_amt)
+		_eye_l.scale.y = sy
+		_eye_r.scale.y = sy
+	else:
+		_eye_l.scale.y = lerpf(_eye_l.scale.y, 1.16, 16.0 * delta)
+		_eye_r.scale.y = lerpf(_eye_r.scale.y, 1.16, 16.0 * delta)
+		_blink_timer -= delta
+		if _blink_timer <= 0.0:
+			_blink_phase = 0.15
+			_blink_timer = _burst_rng.randf_range(2.6, 5.4)
+
+
 func _animate_fox(delta: float, horiz_speed: float, on_floor: bool, vel_y: float) -> void:
 	_idle_time += delta
+	_update_blink(delta)
+	if _step_dust_cd > 0.0:
+		_step_dust_cd = maxf(0.0, _step_dust_cd - delta)
+
+	# Track angular turn rate & acceleration for lifelike banking, head lead & tail inertia
+	var d_yaw := angle_difference(_prev_facing, _visual.rotation.y) / maxf(delta, 0.001)
+	_turn_rate = lerpf(_turn_rate, clampf(d_yaw, -6.5, 6.5), clampf(11.0 * delta, 0.0, 1.0))
+	_prev_facing = _visual.rotation.y
+	var accel := clampf((horiz_speed - _prev_horiz_speed) / maxf(delta, 0.001), -18.0, 18.0)
+	_accel_pitch = lerpf(_accel_pitch, accel * 0.011, clampf(9.0 * delta, 0.0, 1.0))
+	_prev_horiz_speed = horiz_speed
+
 	_leg_fl.position.x = lerpf(_leg_fl.position.x, -0.19, 10.0 * delta)
 	_leg_fr.position.x = lerpf(_leg_fr.position.x, 0.19, 10.0 * delta)
 	_leg_fl.scale.y = lerpf(_leg_fl.scale.y, 1.0, 10.0 * delta)
 	_leg_fr.scale.y = lerpf(_leg_fr.scale.y, 1.0, 10.0 * delta)
 	_leg_bl.scale.y = lerpf(_leg_bl.scale.y, 1.0, 10.0 * delta)
 	_leg_br.scale.y = lerpf(_leg_br.scale.y, 1.0, 10.0 * delta)
-	_tail_pivot.rotation.z = lerpf(_tail_pivot.rotation.z, 0.0, 10.0 * delta)
+	_tail_pivot.rotation.z = lerpf(_tail_pivot.rotation.z, clampf(_turn_rate * 0.06, -0.25, 0.25), 10.0 * delta)
+
 	var speed_ratio := clampf(horiz_speed / sprint_speed, 0.0, 1.0)
 	var moving := horiz_speed > 0.18
+	var tail_target_y := 0.0
+	var ear_pin := 0.0
 
-	if not on_floor:
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.48, 12.0 * delta)
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, clampf(-vel_y * 0.055, -0.35, 0.35), 10.0 * delta)
-		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.68, 10.0 * delta)
-		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.58, 10.0 * delta)
-		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.68, 10.0 * delta)
-		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.58, 10.0 * delta)
-		_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, -0.22, 8.0 * delta)
-		_tail_pivot.rotation.y = sin(_idle_time * 8.0) * 0.14
-		return
-
-	if moving:
-		var cycle_speed := lerpf(4.4, 15.5, speed_ratio)
+	# 1. Dedicated Dash / Back-Dash predatory leap-glide & evasion hop!
+	if _dash_anim_timer > 0.0:
+		_dash_anim_timer = maxf(0.0, _dash_anim_timer - delta)
+		var dt := 1.0 - (_dash_anim_timer / maxf(_dash_anim_duration, 0.01))
+		var env := sin(dt * PI)
+		if _dash_is_back:
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.44 + env * 0.12, 16.0 * delta)
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.34 * env, 16.0 * delta)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 12.0 * delta)
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.88 * env, 18.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.82 * env, 18.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, -0.42 * env, 18.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, -0.38 * env, 18.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.52 * env, 14.0 * delta)
+			ear_pin = -0.18 * env
+		else:
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.40 + env * 0.14, 16.0 * delta)
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.22 * env, 16.0 * delta)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(-_turn_rate * 0.08, -0.28, 0.28), 12.0 * delta)
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -1.05 * env, 18.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.96 * env, 18.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 1.08 * env, 18.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.98 * env, 18.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, -0.24 * env, 16.0 * delta)
+			ear_pin = -0.45 * env
+		tail_target_y = -_turn_rate * 0.14
+	elif not on_floor:
+		# 2. Multi-phase Jump: takeoff stretch -> apex float tuck -> diving landing reach!
+		var rise_t := clampf(vel_y / maxf(jump_velocity, 1.0), -1.2, 1.0)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.49 + maxf(0.0, rise_t) * 0.05, 12.0 * delta)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, clampf(-vel_y * 0.058, -0.42, 0.42), 11.0 * delta)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(-_turn_rate * 0.05, -0.22, 0.22), 10.0 * delta)
+		if vel_y > 2.2:
+			# Energetic upward launch
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.88, 12.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.76, 12.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.92, 12.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.80, 12.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, -0.34, 10.0 * delta)
+			ear_pin = -0.30
+		elif vel_y < -2.2:
+			# Diving landing anticipation — paws reach for the grass, tail lifts for balance!
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.36, 10.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.28, 10.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.34, 10.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.26, 10.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.32, 8.0 * delta)
+			ear_pin = -0.18
+		else:
+			# Graceful apex hang-time tuck
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.62, 10.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.56, 10.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.58, 10.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.52, 10.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.05, 8.0 * delta)
+			ear_pin = -0.14
+		tail_target_y = sin(_idle_time * 8.5) * 0.16 - _turn_rate * 0.12
+	elif moving:
+		# 3. True 3-Gait Quadruped Locomotion (4-beat Prowl -> Diagonal Trot -> Bounding Rotary Gallop!)
+		var cycle_speed := lerpf(4.6, 16.2, speed_ratio)
+		var prev_phase := _anim_time
 		_anim_time += delta * cycle_speed
-		var swing := lerpf(0.22, 0.78, speed_ratio)
-		var bounce := absf(sin(_anim_time)) * lerpf(0.025, 0.12, speed_ratio)
+		if speed_ratio >= 0.70:
+			# Full Rotary Gallop: front pair reaches together, hind pair drives powerfully together!
+			var g_t := clampf((speed_ratio - 0.70) / 0.30, 0.0, 1.0)
+			var swing := lerpf(0.66, 0.96, g_t)
+			_leg_fl.rotation.x = sin(_anim_time) * swing
+			_leg_fr.rotation.x = sin(_anim_time + 0.36) * swing
+			_leg_bl.rotation.x = sin(_anim_time + PI) * swing * 1.06
+			_leg_br.rotation.x = sin(_anim_time + PI + 0.36) * swing * 1.06
+			var bound := maxf(0.0, sin(_anim_time + 0.18))
+			_body_pivot.position.y = 0.43 + bound * lerpf(0.11, 0.17, g_t)
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, cos(_anim_time) * 0.16 - 0.05 - _accel_pitch, 14.0 * delta)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -cos(_anim_time) * 0.10 + 0.06, 14.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, clampf(_turn_rate * 0.05, -0.18, 0.18), 10.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.04 + sin(_anim_time - 0.5) * 0.14, 10.0 * delta)
+			ear_pin = lerpf(-0.18, -0.34, g_t)
+			# Subtle sprint stride dust puff when hind paws kick off!
+			if is_multiplayer_authority() and _step_dust_cd <= 0.0 and sin(prev_phase) <= 0.0 and sin(_anim_time) > 0.0:
+				_step_dust_cd = 0.24
+				_spawn_burst(global_position + Vector3(0.0, 0.10, 0.0), Color(0.86, 0.82, 0.70), 3, 2.2, 0.06, 0.22)
+		elif speed_ratio >= 0.34:
+			# Bouncy Diagonal Trot with crisp paw snap & chest bounce
+			var tr_t := clampf((speed_ratio - 0.34) / 0.36, 0.0, 1.0)
+			var swing := lerpf(0.36, 0.66, tr_t)
+			var s_a := sin(_anim_time)
+			var s_b := sin(_anim_time + PI)
+			_leg_fl.rotation.x = s_a * swing + maxf(0.0, s_a) * 0.08
+			_leg_br.rotation.x = sin(_anim_time + 0.18) * swing
+			_leg_fr.rotation.x = s_b * swing + maxf(0.0, s_b) * 0.08
+			_leg_bl.rotation.x = sin(_anim_time + PI + 0.18) * swing
+			var bounce := absf(sin(_anim_time)) * lerpf(0.045, 0.10, tr_t)
+			_body_pivot.position.y = 0.45 + bounce
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, sin(_anim_time * 2.0) * 0.055 - _accel_pitch, 12.0 * delta)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -sin(_anim_time * 2.0) * 0.035, 12.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, sin(_anim_time) * 0.045, 10.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, lerpf(0.24, 0.12, tr_t) + sin(_anim_time * 2.0) * 0.07, 10.0 * delta)
+			ear_pin = -0.10 * tr_t
+		else:
+			# Deliberate 4-beat Prowling Walk (slow joystick tilt!)
+			var w_t := clampf(speed_ratio / 0.34, 0.0, 1.0)
+			var swing := lerpf(0.18, 0.38, w_t)
+			_leg_fl.rotation.x = sin(_anim_time) * swing
+			_leg_br.rotation.x = sin(_anim_time + PI * 0.5) * swing
+			_leg_fr.rotation.x = sin(_anim_time + PI) * swing
+			_leg_bl.rotation.x = sin(_anim_time + PI * 1.5) * swing
+			_body_pivot.position.y = 0.44 + absf(sin(_anim_time * 2.0)) * 0.025
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.04 - _accel_pitch, 10.0 * delta)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.04, 10.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, sin(_anim_time) * 0.03, 8.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.28 + sin(_anim_time) * 0.04, 8.0 * delta)
 
-		# Diagonal trot / energetic gallop gait.
-		_leg_fl.rotation.x = sin(_anim_time) * swing
-		_leg_br.rotation.x = sin(_anim_time + 0.15) * swing
-		_leg_fr.rotation.x = sin(_anim_time + PI) * swing
-		_leg_bl.rotation.x = sin(_anim_time + PI + 0.15) * swing
-
-		_body_pivot.position.y = 0.46 + bounce
-		_body_pivot.rotation.x = sin(_anim_time * 2.0) * 0.05 * (0.5 + speed_ratio)
-		_head_pivot.rotation.x = -sin(_anim_time * 2.0) * 0.03
-		_head_pivot.rotation.z = sin(_anim_time) * 0.04
-		_tail_pivot.rotation.y = sin(_anim_time * 0.85) * lerpf(0.28, 0.44, speed_ratio)
-		_tail_pivot.rotation.x = lerpf(0.26, 0.12, speed_ratio) + sin(_anim_time * 2.0) * 0.06
+		# Dynamic banking into turns + subtle head lead into the curve!
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(-_turn_rate * 0.072, -0.28, 0.28), 11.0 * delta)
+		if not _attacking and not _blocking:
+			_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, clampf(_turn_rate * 0.08, -0.32, 0.32), 9.0 * delta)
+		tail_target_y = sin(_anim_time * 0.85) * lerpf(0.24, 0.42, speed_ratio) - _turn_rate * 0.14
 	else:
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.46 + sin(_idle_time * 2.4) * 0.015, 8.0 * delta)
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, 8.0 * delta)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, sin(_idle_time * 1.4) * 0.03, 6.0 * delta)
-		_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, sin(_idle_time * 0.9) * 0.035, 6.0 * delta)
+		# 4. Living Expressive Idle: breathing, curious glances, ear swivels & flowing tail!
+		var breath := sin(_idle_time * 2.3)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.46 + breath * 0.017, 8.0 * delta)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, breath * 0.015, 8.0 * delta)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 8.0 * delta)
+		if not _attacking and not _blocking and not _drinking:
+			var glance_y := sin(_idle_time * 0.65) * 0.16 * pow(maxf(0.0, sin(_idle_time * 0.28)), 2.0)
+			_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, glance_y, 5.0 * delta)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, sin(_idle_time * 1.4) * 0.035, 6.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, sin(_idle_time * 0.9) * 0.055 + glance_y * 0.25, 6.0 * delta)
 		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, 0.0, 10.0 * delta)
 		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, 0.0, 10.0 * delta)
 		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.0, 10.0 * delta)
 		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.0, 10.0 * delta)
-		_tail_pivot.rotation.y = sin(_idle_time * 2.8) * 0.24
-		_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.34 + sin(_idle_time * 1.6) * 0.04, 6.0 * delta)
-		# Subtle lively ear twitch during idle!
-		var ear_l := _head_pivot.get_node_or_null("EarLeft") as Node3D
-		var ear_r := _head_pivot.get_node_or_null("EarRight") as Node3D
-		if ear_l and ear_r:
-			var twitch := pow(maxf(0.0, sin(_idle_time * 1.7 + sin(_idle_time * 0.5) * 3.0)), 18.0) * 0.14
-			ear_l.rotation.z = -0.31 + twitch
-			ear_r.rotation.z = 0.31 - twitch * 0.5
+		tail_target_y = sin(_idle_time * 2.5) * 0.26 + sin(_idle_time * 1.1) * 0.08
+		_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.34 + breath * 0.045, 6.0 * delta)
+
+	# Spring-damped secondary tail whip!
+	var tail_force := (tail_target_y - _tail_spring_y) * 56.0 - _tail_vel_y * 8.2
+	_tail_vel_y += tail_force * delta
+	_tail_spring_y = clampf(_tail_spring_y + _tail_vel_y * delta, -0.95, 0.95)
+	if not _attacking:
+		_tail_pivot.rotation.y = _tail_spring_y
+
+	# Expressive ears (pin back during combat/sprint/dash, swivel & twitch during idle)
+	if _ear_l and _ear_r:
+		if _attacking or _blocking:
+			ear_pin = minf(ear_pin, -0.32)
+		var twitch := pow(maxf(0.0, sin(_idle_time * 1.7 + sin(_idle_time * 0.5) * 3.0)), 18.0) * 0.18
+		_ear_l.rotation.x = lerpf(_ear_l.rotation.x, _ear_l_base_rot.x + ear_pin, 12.0 * delta)
+		_ear_r.rotation.x = lerpf(_ear_r.rotation.x, _ear_r_base_rot.x + ear_pin, 12.0 * delta)
+		_ear_l.rotation.z = lerpf(_ear_l.rotation.z, _ear_l_base_rot.z + twitch, 14.0 * delta)
+		_ear_r.rotation.z = lerpf(_ear_r.rotation.z, _ear_r_base_rot.z - twitch * 0.5, 14.0 * delta)
+
+	# Secondary jiggle on hip LootPouch
+	if _pouch:
+		var jiggle := sin(_anim_time * 2.0) * 0.09 * speed_ratio - clampf(vel_y * 0.025, -0.22, 0.22)
+		_pouch.rotation.z = lerpf(_pouch.rotation.z, _pouch_base_rot.z + jiggle, 12.0 * delta)
+
+	# Hit flinch overlay (subtle directional knockback tilt)
+	if _flinch_timer > 0.0:
+		_flinch_timer = maxf(0.0, _flinch_timer - delta)
+		var f_env := sin((_flinch_timer / 0.28) * PI)
+		_body_pivot.rotation.z += _flinch_side * 0.24 * f_env
+		_head_pivot.rotation.x += 0.20 * f_env
 
 
 func _animate_attack(delta: float) -> void:
+	if _block_recoil_timer > 0.0:
+		_block_recoil_timer = maxf(0.0, _block_recoil_timer - delta)
+	if _parry_whip_timer > 0.0:
+		_parry_whip_timer = maxf(0.0, _parry_whip_timer - delta)
+
 	if not _attacking:
-		if _blocking:
+		if _parry_whip_timer > 0.0:
+			# Heroic outward deflection whip-snap on Perfect Parry!
+			var pw := 1.0 - (_parry_whip_timer / 0.34)
+			var snap := sin(pw * PI)
+			_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, -0.52 * snap, 22.0 * delta)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.18 * snap, 20.0 * delta)
+			_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, -0.78 * snap, 22.0 * delta)
+			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(-0.18, -0.82 * snap, 0.32 * snap), 22.0 * delta)
+		elif _blocking:
 			# Turn neck left so the sideways greatsword swings squarely across the front to block/deflect!
-			_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.16, 14.0 * delta)
-			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.39, 14.0 * delta)
-			_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, 0.62, 18.0 * delta)
-			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, -0.14, 16.0 * delta)
-			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(0.08, 0.12, -0.22), 18.0 * delta)
+			var recoil := sin((_block_recoil_timer / 0.22) * PI) if _block_recoil_timer > 0.0 else 0.0
+			_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.18 + recoil * 0.16, 16.0 * delta)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.38 - recoil * 0.04, 16.0 * delta)
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.08 - recoil * 0.16, 16.0 * delta)
+			_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, 0.64 - recoil * 0.18, 20.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, -0.15 - recoil * 0.14, 18.0 * delta)
+			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(0.08 + recoil * 0.12, 0.12 - recoil * 0.25, -0.22 - recoil * 0.18), 20.0 * delta)
 		else:
 			_body_pivot.rotation.y = lerpf(_body_pivot.rotation.y, 0.0, 12.0 * delta)
-			_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, 0.0, 12.0 * delta)
-			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.0, 12.0 * delta)
 			if not _drinking and _parry_flash_timer <= 0.0 and _smash_wave_timer <= 0.0:
 				_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 12.0 * delta)
 				_slash_arc.visible = false
@@ -1568,113 +2087,212 @@ func _animate_attack(delta: float) -> void:
 
 	if _attack_type == 3:
 		# Mid-air downward greatsword plunge pose with neck dipped down into the smash.
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.56, 18.0 * delta)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -0.38, 18.0 * delta)
-		_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(0.55, 0.0, -1.05), 18.0 * delta)
+		_attack_timer += delta
+		var dive_t := clampf(_attack_timer / 0.22, 0.0, 1.0)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.58 + sin(dive_t * PI) * 0.22, 18.0 * delta)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -0.40, 18.0 * delta)
+		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.92, 16.0 * delta)
+		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.92, 16.0 * delta)
+		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.95, 16.0 * delta)
+		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.95, 16.0 * delta)
+		_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(0.58, 0.0, -1.10), 18.0 * delta)
 		return
 
 	_attack_timer += delta
 	var t := clampf(_attack_timer / _active_attack_duration, 0.0, 1.0)
-	var dir := 1.0 if _combo_step == 0 else -1.0
 
-	if _attack_type == 1:
-		# Heavy Attack: dramatic 360-degree golden Sif spin cleave.
-		if t < 0.30:
-			var w := t / 0.30
+	if _attack_type == 4:
+		# Critical Riposte: ferocious coiled pounce-thrust into explosive upward golden rip!
+		if t < 0.22:
+			var w := t / 0.22
+			var ew := w * w
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.30, 18.0 * delta)
+			_body_pivot.rotation.x = lerpf(0.0, -0.24, ew)
+			_body_pivot.rotation.y = lerpf(0.0, -0.78, ew)
+			_head_pivot.rotation.y = lerpf(0.0, -0.62, ew)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(0.25, -0.75, 0.38) * ew
+		elif t < 0.62:
+			var s := (t - 0.22) / 0.40
+			var es := 1.0 - pow(1.0 - s, 3.0)
+			_body_pivot.position.y = lerpf(0.30, 0.56, sin(s * PI))
+			_body_pivot.rotation.x = lerpf(-0.24, 0.32, es)
+			_body_pivot.rotation.y = lerpf(-0.78, 1.28, es)
+			_body_pivot.rotation.z = sin(s * PI) * -0.32
+			_head_pivot.rotation.y = lerpf(-0.62, 0.95, es)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(lerpf(0.25, -0.35, es), lerpf(-0.75, 1.15, es), lerpf(0.38, -0.30, es))
+			_slash_arc.visible = true
+			_slash_arc.rotation = Vector3(-0.25, lerpf(-1.2, 1.35, es), 0.32)
+			_slash_arc.scale = Vector3.ONE * lerpf(1.25, 1.85, es)
+			if _slash_mat:
+				_slash_mat.albedo_color = Color(1.0, 0.88, 0.24, (1.0 - s) * 0.98)
+		else:
+			var r := (t - 0.62) / 0.38
+			var er := r * r * (3.0 - 2.0 * r)
+			_body_pivot.rotation.x = lerpf(0.32, 0.0, er)
+			_body_pivot.rotation.y = lerpf(1.28, 0.0, er)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 12.0 * delta)
+			_head_pivot.rotation.y = lerpf(0.95, 0.0, er)
+			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 12.0 * delta)
+			_slash_arc.visible = false
+	elif _attack_type == 1:
+		# Heavy Attack: dramatic 360-degree golden Sif cyclone spin cleave!
+		if t < 0.28:
+			var w := t / 0.28
 			var ease_w := w * w
-			_body_pivot.rotation.y = lerpf(0.0, -0.85, ease_w)
-			_body_pivot.rotation.x = lerpf(0.0, -0.22, ease_w)
-			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.33, 14.0 * delta)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(0.14, -0.58, 0.25) * ease_w
+			_body_pivot.rotation.y = lerpf(0.0, -0.95, ease_w)
+			_body_pivot.rotation.x = lerpf(0.0, -0.28, ease_w)
+			_body_pivot.rotation.z = lerpf(0.0, -0.18, ease_w)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.30, 16.0 * delta)
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.55, 14.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, 0.45, 14.0 * delta)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(0.16, -0.68, 0.30) * ease_w
+			_tail_pivot.rotation.y = -0.65 * ease_w
 			_slash_arc.visible = false
 		elif t < 0.72:
-			var s := (t - 0.30) / 0.42
-			var ease_s := 1.0 - pow(1.0 - s, 2.6)
-			_body_pivot.rotation.y = lerpf(-0.85, TAU - 0.85, ease_s)
-			_body_pivot.rotation.x = lerpf(-0.22, 0.08, ease_s)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(0.0, 0.45, -0.05)
+			var s := (t - 0.28) / 0.44
+			var ease_s := 1.0 - pow(1.0 - s, 2.5)
+			_body_pivot.rotation.y = lerpf(-0.95, TAU - 0.95, ease_s)
+			_body_pivot.rotation.x = lerpf(-0.28, 0.10, ease_s)
+			_body_pivot.rotation.z = sin(s * PI) * 0.28
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.78, 12.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.68, 12.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.82, 12.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.72, 12.0 * delta)
+			_tail_pivot.rotation.y = -0.82
+			_sword_pivot.rotation = _base_sword_rot + Vector3(0.0, 0.52, -0.06)
 			_slash_arc.visible = true
-			_slash_arc.rotation = Vector3(0.0, ease_s * TAU, 0.06)
-			_slash_arc.scale = Vector3.ONE * lerpf(1.05, 1.38, sin(s * PI))
+			_slash_arc.rotation = Vector3(0.0, ease_s * TAU, 0.08)
+			_slash_arc.scale = Vector3.ONE * lerpf(1.08, 1.46, sin(s * PI))
 			if _slash_mat:
-				_slash_mat.albedo_color = Color(1.0, 0.78, 0.28, (1.0 - s) * 0.86)
+				_slash_mat.albedo_color = Color(1.0, 0.78, 0.28, (1.0 - s) * 0.88)
 			if is_multiplayer_authority():
 				_check_sword_hits(_weapon_damage * 1.82, 5.1, true)
 		else:
 			var r := (t - 0.72) / 0.28
-			_body_pivot.rotation.y = lerpf(-0.85, 0.0, r)
-			_body_pivot.rotation.x = lerpf(0.08, 0.0, r)
+			var er := r * r * (3.0 - 2.0 * r)
+			_body_pivot.rotation.y = lerpf(-0.95, 0.0, er)
+			_body_pivot.rotation.x = lerpf(0.10, 0.0, er)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 12.0 * delta)
 			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 10.0 * delta)
 			_slash_arc.visible = false
 	elif _attack_type == 2:
-		# Power Attack: blazing Blossom Dash-Cleave with rising shockwave.
-		if t < 0.24:
-			var w := t / 0.24
+		# Weapon Art: iaido low coil -> blinding Blossom Corkscrew Dash-Cleave!
+		if t < 0.22:
+			var w := t / 0.22
 			var ease_w := w * w
-			_body_pivot.rotation.y = lerpf(0.0, 0.95, ease_w)
-			_body_pivot.rotation.x = lerpf(0.0, -0.26, ease_w)
-			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.30, 16.0 * delta)
-			_head_pivot.rotation.y = lerpf(0.0, 0.65, ease_w)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(0.22, 0.65, 0.35) * ease_w
+			_body_pivot.rotation.y = lerpf(0.0, 1.05, ease_w)
+			_body_pivot.rotation.x = lerpf(0.0, -0.32, ease_w)
+			_body_pivot.rotation.z = lerpf(0.0, 0.22, ease_w)
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.27, 18.0 * delta)
+			_head_pivot.rotation.y = lerpf(0.0, 0.72, ease_w)
+			_head_pivot.rotation.x = lerpf(0.0, -0.18, ease_w)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(0.24, 0.78, 0.42) * ease_w
+			_tail_pivot.rotation.y = 0.68 * ease_w
 			_slash_arc.visible = false
 		elif t < 0.58:
-			var s := (t - 0.24) / 0.34
+			var s := (t - 0.22) / 0.36
 			var ease_s := 1.0 - pow(1.0 - s, 3.0)
-			_body_pivot.rotation.y = lerpf(0.95, -1.25, ease_s)
-			_body_pivot.rotation.x = lerpf(-0.26, 0.18, ease_s)
-			_head_pivot.rotation.y = lerpf(0.65, -0.95, ease_s)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(-0.18, lerpf(0.65, -1.05, ease_s), lerpf(0.35, -0.18, ease_s))
+			_body_pivot.rotation.y = lerpf(1.05, -1.35, ease_s)
+			_body_pivot.rotation.x = lerpf(-0.32, 0.22, ease_s)
+			_body_pivot.rotation.z = lerpf(0.22, -0.44, sin(s * PI))
+			_head_pivot.rotation.y = lerpf(0.72, -1.02, ease_s)
+			_tail_pivot.rotation.y = lerpf(0.68, -0.82, ease_s)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(-0.22, lerpf(0.78, -1.18, ease_s), lerpf(0.42, -0.24, ease_s))
 			_slash_arc.visible = true
-			_slash_arc.rotation = Vector3(0.22, lerpf(1.2, -1.4, ease_s), -0.24)
-			_slash_arc.scale = Vector3.ONE * lerpf(1.18, 1.52, ease_s)
+			_slash_arc.rotation = Vector3(0.26, lerpf(1.3, -1.5, ease_s), -0.30)
+			_slash_arc.scale = Vector3.ONE * lerpf(1.22, 1.62, ease_s)
 			if _slash_mat:
-				_slash_mat.albedo_color = Color(1.0, 0.44, 0.82, (1.0 - s) * 0.90)
+				_slash_mat.albedo_color = Color(1.0, 0.44, 0.82, (1.0 - s) * 0.92)
 			if is_multiplayer_authority():
 				_check_sword_hits(_weapon_damage * 2.65, 5.6, false)
 		else:
 			var r := (t - 0.58) / 0.42
 			var ease_r := r * r * (3.0 - 2.0 * r)
-			_body_pivot.rotation.y = lerpf(-1.25, 0.0, ease_r)
-			_body_pivot.rotation.x = lerpf(0.18, 0.0, ease_r)
-			_head_pivot.rotation.y = lerpf(-0.95, 0.0, ease_r)
+			_body_pivot.rotation.y = lerpf(-1.35, 0.0, ease_r)
+			_body_pivot.rotation.x = lerpf(0.22, 0.0, ease_r)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 12.0 * delta)
+			_head_pivot.rotation.y = lerpf(-1.02, 0.0, ease_r)
 			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 10.0 * delta)
 			_slash_arc.visible = false
 	else:
-		# Light Attack: snappy 2-hit alternating Sif cleave.
-		if t < 0.28:
-			var w := t / 0.28
-			var ease_w := w * w
-			_body_pivot.rotation.y = lerpf(0.0, -0.58 * dir, ease_w)
-			_body_pivot.rotation.x = lerpf(0.0, -0.14, ease_w)
-			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.38, 14.0 * delta)
-			_head_pivot.rotation.y = lerpf(0.0, -0.62 * dir, ease_w)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(0.08, -0.45 * dir, 0.16 * dir) * ease_w
-			_tail_pivot.rotation.y = -0.45 * dir * ease_w
-			_slash_arc.visible = false
-		elif t < 0.56:
-			var s := (t - 0.28) / 0.28
-			var ease_s := 1.0 - pow(1.0 - s, 3.0)
-			_body_pivot.rotation.y = lerpf(-0.58 * dir, 1.05 * dir, ease_s)
-			_body_pivot.rotation.x = lerpf(-0.14, 0.12, ease_s)
-			_head_pivot.rotation.y = lerpf(-0.62 * dir, 0.85 * dir, ease_s)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(-0.04, lerpf(-0.45 * dir, 0.88 * dir, ease_s), lerpf(0.16 * dir, -0.06 * dir, ease_s))
-			_tail_pivot.rotation.y = lerpf(-0.45 * dir, 0.6 * dir, ease_s)
-
-			_slash_arc.visible = true
-			_slash_arc.rotation = Vector3(0.0, lerpf(-0.9 * dir, 0.9 * dir, ease_s), 0.12 * dir)
-			_slash_arc.scale = Vector3.ONE * lerpf(0.88, 1.08, ease_s)
-			if _slash_mat:
-				_slash_mat.albedo_color = Color(0.85, 0.95, 1.0, (1.0 - s) * 0.78)
-			if is_multiplayer_authority():
-				_check_sword_hits(_weapon_damage, 4.0, false)
+		# Light 3-Hit Sif Combo: (0) low cleave -> (1) reverse rising slash -> (2) leaping overhead fang slam!
+		if _combo_step == 2:
+			if t < 0.30:
+				var w := t / 0.30
+				var ew := w * w
+				_body_pivot.rotation.x = lerpf(0.0, -0.40, ew)
+				_body_pivot.rotation.y = lerpf(0.0, 0.44, ew)
+				_head_pivot.rotation.x = lerpf(0.0, 0.34, ew)
+				_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.82, 14.0 * delta)
+				_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.72, 14.0 * delta)
+				_sword_pivot.rotation = _base_sword_rot + Vector3(-0.38, 0.48, 0.56) * ew
+				_tail_pivot.rotation.y = 0.55 * ew
+				_slash_arc.visible = false
+			elif t < 0.60:
+				var s := (t - 0.30) / 0.30
+				var es := 1.0 - pow(1.0 - s, 3.0)
+				_body_pivot.rotation.x = lerpf(-0.40, 0.44, es)
+				_body_pivot.rotation.y = lerpf(0.44, -0.78, es)
+				_body_pivot.rotation.z = sin(s * PI) * 0.24
+				_head_pivot.rotation.x = lerpf(0.34, -0.36, es)
+				_sword_pivot.rotation = _base_sword_rot + Vector3(lerpf(-0.38, 0.48, es), lerpf(0.48, -0.88, es), lerpf(0.56, -0.38, es))
+				_tail_pivot.rotation.y = lerpf(0.55, -0.68, es)
+				_slash_arc.visible = true
+				_slash_arc.rotation = Vector3(0.42, lerpf(0.8, -0.95, es), 0.36)
+				_slash_arc.scale = Vector3.ONE * lerpf(1.02, 1.32, es)
+				if _slash_mat:
+					_slash_mat.albedo_color = Color(1.0, 0.94, 0.68, (1.0 - s) * 0.88)
+				if is_multiplayer_authority():
+					_check_sword_hits(_weapon_damage * 1.35, 4.5, false)
+			else:
+				var r := (t - 0.60) / 0.40
+				var er := r * r * (3.0 - 2.0 * r)
+				_body_pivot.rotation.x = lerpf(0.44, 0.0, er)
+				_body_pivot.rotation.y = lerpf(-0.78, 0.0, er)
+				_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 12.0 * delta)
+				_head_pivot.rotation.x = lerpf(-0.36, 0.0, er)
+				_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 10.0 * delta)
+				_slash_arc.visible = false
 		else:
-			var r := (t - 0.56) / 0.44
-			var ease_r := r * r * (3.0 - 2.0 * r)
-			_body_pivot.rotation.y = lerpf(1.05 * dir, 0.0, ease_r)
-			_body_pivot.rotation.x = lerpf(0.12, 0.0, ease_r)
-			_head_pivot.rotation.y = lerpf(0.85 * dir, 0.0, ease_r)
-			_sword_pivot.rotation = _base_sword_rot + Vector3(-0.04, 0.88 * dir, -0.06 * dir) * (1.0 - ease_r)
-			_slash_arc.visible = false
+			var dir := 1.0 if _combo_step == 0 else -1.0
+			var tilt_up := 0.22 if _combo_step == 1 else -0.10
+			if t < 0.26:
+				var w := t / 0.26
+				var ease_w := w * w
+				_body_pivot.rotation.y = lerpf(0.0, -0.68 * dir, ease_w)
+				_body_pivot.rotation.x = lerpf(0.0, -0.18, ease_w)
+				_body_pivot.rotation.z = lerpf(0.0, -0.16 * dir, ease_w)
+				_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.36, 16.0 * delta)
+				_head_pivot.rotation.y = lerpf(0.0, -0.68 * dir, ease_w)
+				_sword_pivot.rotation = _base_sword_rot + Vector3(0.10, -0.54 * dir, 0.20 * dir) * ease_w
+				_tail_pivot.rotation.y = -0.52 * dir * ease_w
+				_slash_arc.visible = false
+			elif t < 0.56:
+				var s := (t - 0.26) / 0.30
+				var ease_s := 1.0 - pow(1.0 - s, 3.0)
+				_body_pivot.rotation.y = lerpf(-0.68 * dir, 1.15 * dir, ease_s)
+				_body_pivot.rotation.x = lerpf(-0.18, 0.14, ease_s)
+				_body_pivot.rotation.z = lerpf(-0.16 * dir, 0.22 * dir, ease_s)
+				_head_pivot.rotation.y = lerpf(-0.68 * dir, 0.92 * dir, ease_s)
+				_sword_pivot.rotation = _base_sword_rot + Vector3(-0.06 + tilt_up * ease_s, lerpf(-0.54 * dir, 0.98 * dir, ease_s), lerpf(0.20 * dir, -0.10 * dir, ease_s))
+				_tail_pivot.rotation.y = lerpf(-0.52 * dir, 0.70 * dir, ease_s)
+
+				_slash_arc.visible = true
+				_slash_arc.rotation = Vector3(tilt_up, lerpf(-1.0 * dir, 1.0 * dir, ease_s), 0.16 * dir)
+				_slash_arc.scale = Vector3.ONE * lerpf(0.92, 1.16, ease_s)
+				if _slash_mat:
+					_slash_mat.albedo_color = Color(0.85, 0.95, 1.0, (1.0 - s) * 0.82)
+				if is_multiplayer_authority():
+					_check_sword_hits(_weapon_damage, 4.1, false)
+			else:
+				var r := (t - 0.56) / 0.44
+				var ease_r := r * r * (3.0 - 2.0 * r)
+				_body_pivot.rotation.y = lerpf(1.15 * dir, 0.0, ease_r)
+				_body_pivot.rotation.x = lerpf(0.14, 0.0, ease_r)
+				_body_pivot.rotation.z = lerpf(0.22 * dir, 0.0, ease_r)
+				_head_pivot.rotation.y = lerpf(0.92 * dir, 0.0, ease_r)
+				_sword_pivot.rotation = _base_sword_rot + Vector3(-0.06, 0.98 * dir, -0.10 * dir) * (1.0 - ease_r)
+				_slash_arc.visible = false
 
 	if t >= 1.0:
 		if _attack_queued and _attack_type == 0:
@@ -1777,13 +2395,17 @@ func _animate_flask(delta: float) -> void:
 		return
 	_drink_timer += delta
 	var t := clampf(_drink_timer / flask_drink_duration, 0.0, 1.0)
-	# Lift head and gently glow while sipping the golden Estus-style flask.
-	if t < 0.7:
-		var lift := sin((t / 0.7) * PI * 0.5)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.34 * lift, 12.0 * delta)
-		_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(-0.2, 0.0, -0.35 * lift), 10.0 * delta)
+	# Rhythmic 2-gulp head tilt with happy ear perk & tail wag while sipping the Golden Flask!
+	if t < 0.72:
+		var lift := sin((t / 0.72) * PI * 0.5)
+		var gulp := sin(t * PI * 4.5) * 0.08 * lift
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.38 * lift + gulp, 14.0 * delta)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.08 * lift, 10.0 * delta)
+		_tail_pivot.rotation.y = sin(_idle_time * 12.0) * 0.38
+		_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(-0.22, 0.0, -0.38 * lift), 12.0 * delta)
 	else:
 		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.0, 12.0 * delta)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, 10.0 * delta)
 
 	if not _drink_healed and t >= 0.38:
 		_drink_healed = true

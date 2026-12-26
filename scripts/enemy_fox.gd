@@ -53,11 +53,31 @@ var _slash_mat: StandardMaterial3D
 var _hp_mat: ShaderMaterial
 var _fur_mat: ShaderMaterial = null
 var _rng := RandomNumberGenerator.new()
+var _is_remote_puppet: bool = false
+var _remote_pos: Vector3 = Vector3.ZERO
+var _remote_yaw: float = 0.0
+var _remote_attacking: bool = false
+var _remote_staggered: bool = false
+var _remote_last_pos: Vector3 = Vector3.ZERO
+var _ear_l: Node3D = null
+var _ear_r: Node3D = null
+var _ear_l_base_rot: Vector3 = Vector3.ZERO
+var _ear_r_base_rot: Vector3 = Vector3.ZERO
+var _prev_facing: float = 0.0
+var _turn_rate: float = 0.0
+var _tail_spring_y: float = 0.0
+var _tail_vel_y: float = 0.0
+var _attack_pattern: int = 0
+var _attack_count: int = 0
+var _flinch_timer: float = 0.0
+var _flinch_side: float = 1.0
 
 
 func _ready() -> void:
 	health = max_health
 	_home_pos = global_position
+	_remote_pos = global_position
+	_remote_last_pos = global_position
 	_wander_target = _home_pos
 	_base_sword_rot = _sword_pivot.rotation
 	_slash_mat = _slash_arc.material_override as StandardMaterial3D
@@ -67,9 +87,26 @@ func _ready() -> void:
 		_hp_mat = (_hp_bar.material_override as ShaderMaterial).duplicate() as ShaderMaterial
 		_hp_bar.material_override = _hp_mat
 	_build_seamless_enemy_body()
+	_setup_ear_pivots()
+	_prev_facing = _visual.rotation.y
 	_rng.randomize()
 	_pick_new_waypoint()
 	_update_health_bar()
+
+
+func _setup_ear_pivots() -> void:
+	_ear_l = _head_pivot.get_node_or_null("EarLeft") as Node3D
+	_ear_r = _head_pivot.get_node_or_null("EarRight") as Node3D
+	if _ear_l:
+		var tip_l := _head_pivot.get_node_or_null("EarLeftTip") as Node3D
+		if tip_l:
+			tip_l.reparent(_ear_l, true)
+		_ear_l_base_rot = _ear_l.rotation
+	if _ear_r:
+		var tip_r := _head_pivot.get_node_or_null("EarRightTip") as Node3D
+		if tip_r:
+			tip_r.reparent(_ear_r, true)
+		_ear_r_base_rot = _ear_r.rotation
 
 
 func _build_seamless_enemy_body() -> void:
@@ -152,11 +189,58 @@ func _attach_smooth_mesh(parent_node: Node3D, node_name: String, mesh: ArrayMesh
 	parent_node.add_child(mi)
 
 
+func set_remote_puppet(enabled: bool) -> void:
+	_is_remote_puppet = enabled
+	_remote_pos = global_position
+	_remote_last_pos = global_position
+	_remote_yaw = _visual.rotation.y if _visual else 0.0
+
+
+func apply_net_state(pos: Vector3, yaw: float, hp: float, attacking: bool, staggered: bool, is_dead: bool) -> void:
+	var prev_hp := health
+	_remote_pos = pos
+	_remote_yaw = yaw
+	health = clampf(hp, 0.0, max_health)
+	_remote_staggered = staggered
+	if health < prev_hp - 0.5:
+		_hit_flash = 0.22
+		if _fur_mat:
+			_fur_mat.set_shader_parameter("hit_flash", 1.0)
+		_spawn_damage_number(prev_hp - health, (prev_hp - health) >= 100.0)
+	_update_health_bar()
+	if attacking and not _remote_attacking and not _dead:
+		_attacking = true
+		_attack_timer = 0.0
+	_remote_attacking = attacking
+	if is_dead and not _dead:
+		_die_visual_only()
+
+
+func _die_visual_only() -> void:
+	_dead = true
+	_death_timer = 0.0
+	_attacking = false
+	_slash_arc.visible = false
+	_hp_bar.visible = false
+	velocity.y = maxf(velocity.y, 2.2)
+
+
 func take_damage(amount: float, knockback_dir: Vector3 = Vector3.ZERO) -> void:
 	if _dead:
 		return
+	if _is_remote_puppet:
+		var net := _get_network_manager()
+		if net and net.has_method("request_enemy_hit"):
+			net.request_enemy_hit(name, amount, knockback_dir)
+		_hit_flash = 0.22
+		if _fur_mat:
+			_fur_mat.set_shader_parameter("hit_flash", 1.0)
+		_spawn_damage_number(amount, amount >= 100.0)
+		return
 	health = maxf(0.0, health - amount)
 	_hit_flash = 0.22
+	_flinch_timer = 0.26
+	_flinch_side = -1.0 if _rng.randf() < 0.5 else 1.0
 	if _fur_mat:
 		_fur_mat.set_shader_parameter("hit_flash", 1.0)
 	_aggro_linger = 5.0
@@ -231,6 +315,19 @@ func _die() -> void:
 				if bf.has_method("unlock_bonfire") and bf.unlock_bonfire():
 					if killer and killer.has_signal("loot_received"):
 						killer.loot_received.emit("BONFIRE UNLOCKED: %s" % String(bf.display_name))
+	var net := _get_network_manager()
+	if net and net.has_method("broadcast_enemy_killed"):
+		net.broadcast_enemy_killed(name, is_boss, souls_reward, guaranteed_drop)
+
+
+func _get_network_manager() -> Node:
+	var scene_root := get_tree().current_scene if get_tree() else null
+	if scene_root:
+		return scene_root.get_node_or_null("NetworkManager")
+	var p := get_parent()
+	if p and p.get_parent():
+		return p.get_parent().get_node_or_null("NetworkManager")
+	return null
 
 
 func _update_health_bar() -> void:
@@ -297,7 +394,10 @@ func _pick_new_waypoint() -> void:
 
 
 func _find_nearest_player() -> Node3D:
-	var players_node := get_tree().current_scene.get_node_or_null("Players") if get_tree() and get_tree().current_scene else null
+	var scene_root := get_tree().current_scene if get_tree() else null
+	var players_node: Node = scene_root.get_node_or_null("Players") if scene_root else null
+	if not players_node and get_parent() and get_parent().get_parent():
+		players_node = get_parent().get_parent().get_node_or_null("Players")
 	if not players_node:
 		return null
 	var nearest: Node3D = null
@@ -324,20 +424,50 @@ func _physics_process(delta: float) -> void:
 		velocity.z = lerpf(velocity.z, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		move_and_slide()
 
-		if _death_timer < 0.35:
-			var fall_t := _death_timer / 0.35
-			var ease_f := 1.0 - pow(1.0 - fall_t, 2.0)
-			_visual.rotation.z = lerpf(0.0, PI * 0.48, ease_f)
-			_body_pivot.position.y = lerpf(0.46, 0.28, ease_f)
-		elif _death_timer < 2.35:
+		if _death_timer < 0.42:
+			var fall_t := _death_timer / 0.42
+			var ease_f := 1.0 - pow(1.0 - fall_t, 2.4)
+			var bounce := sin(fall_t * PI) * 0.14
+			_visual.rotation.z = lerpf(0.0, PI * 0.49, ease_f)
+			_body_pivot.position.y = lerpf(0.46, 0.26, ease_f) + bounce
+			_body_pivot.rotation.x = lerpf(0.0, 0.24, ease_f)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -0.32, 8.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, 0.38, 8.0 * delta)
+			_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.55, 8.0 * delta)
+			_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, 0.35, 8.0 * delta)
+			_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.65, 8.0 * delta)
+			_leg_br.rotation.x = lerpf(_leg_br.rotation.x, -0.22, 8.0 * delta)
+			_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, -0.42, 7.0 * delta)
+			_tail_pivot.rotation.y = lerpf(_tail_pivot.rotation.y, 0.35, 7.0 * delta)
+		elif _death_timer < 2.42:
 			# Rest visibly on the land for 2 full seconds.
-			_visual.rotation.z = PI * 0.48
-			_body_pivot.position.y = 0.28
+			_visual.rotation.z = PI * 0.49
+			_body_pivot.position.y = 0.26
 		else:
-			var shrink_t := clampf((_death_timer - 2.35) / 0.45, 0.0, 1.0)
+			var shrink_t := clampf((_death_timer - 2.42) / 0.45, 0.0, 1.0)
 			_visual.scale = Vector3.ONE * (1.0 - shrink_t)
 			if shrink_t >= 1.0:
 				queue_free()
+		return
+
+	if _is_remote_puppet:
+		_update_health_bar_visibility()
+		if _hit_flash > 0.0:
+			_hit_flash = maxf(0.0, _hit_flash - delta)
+			if _fur_mat:
+				_fur_mat.set_shader_parameter("hit_flash", clampf(_hit_flash / 0.22, 0.0, 1.0))
+			var f_s := 1.0 + sin(_hit_flash * 45.0) * 0.14
+			_visual.scale = Vector3(f_s, 1.0 / f_s, f_s)
+		else:
+			if _fur_mat:
+				_fur_mat.set_shader_parameter("hit_flash", 0.0)
+			_visual.scale = _visual.scale.lerp(Vector3.ONE, 12.0 * delta)
+		global_position = global_position.lerp(_remote_pos, clampf(12.0 * delta, 0.0, 1.0))
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, _remote_yaw, clampf(12.0 * delta, 0.0, 1.0))
+		var r_speed := (global_position - _remote_last_pos).length() / maxf(delta, 0.001)
+		_remote_last_pos = global_position
+		_animate(delta, r_speed)
+		_animate_attack(delta)
 		return
 
 	_update_health_bar_visibility()
@@ -362,15 +492,27 @@ func _physics_process(delta: float) -> void:
 
 	if _stagger_timer > 0.0:
 		_stagger_timer -= delta
+		_idle_time += delta
 		if not is_on_floor():
 			velocity.y -= gravity * delta
 		velocity.x = lerpf(velocity.x, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		velocity.z = lerpf(velocity.z, 0.0, clampf(6.0 * delta, 0.0, 1.0))
 		move_and_slide()
-		# Wide open staggered recoil pose waiting for a critical riposte!
-		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.28, 12.0 * delta)
-		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.35, 12.0 * delta)
-		_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(0.45, 0.6, 0.5), 10.0 * delta)
+		# Dramatic knocked-back dizzy stagger waiting for a critical riposte!
+		var dizzy := sin(_idle_time * 9.5)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.40 + absf(dizzy) * 0.04, 10.0 * delta)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, -0.34, 12.0 * delta)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, dizzy * 0.16, 12.0 * delta)
+		_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, 0.46, 12.0 * delta)
+		_head_pivot.rotation.y = lerpf(_head_pivot.rotation.y, dizzy * 0.28, 12.0 * delta)
+		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.58 + dizzy * 0.15, 10.0 * delta)
+		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.48 - dizzy * 0.15, 10.0 * delta)
+		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.45, 10.0 * delta)
+		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.45, 10.0 * delta)
+		_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot + Vector3(0.55, 0.72, 0.62), 10.0 * delta)
+		if _ear_l and _ear_r:
+			_ear_l.rotation.x = lerpf(_ear_l.rotation.x, _ear_l_base_rot.x - 0.45, 12.0 * delta)
+			_ear_r.rotation.x = lerpf(_ear_r.rotation.x, _ear_r_base_rot.x - 0.45, 12.0 * delta)
 		return
 	else:
 		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, 0.0, 10.0 * delta)
@@ -392,7 +534,19 @@ func _physics_process(delta: float) -> void:
 			_attack_timer = 0.0
 			_attack_cd = attack_cooldown
 			_dealt_damage_this_swing = false
+			_attack_count += 1
+			if is_boss and (_attack_count % 3 == 0):
+				_attack_pattern = 2 # Boss 360 cyclone cleave!
+			else:
+				_attack_pattern = _attack_count % 2 # 0 = horizontal cleave, 1 = pounce slam
 			_visual.rotation.y = atan2(-to_player.x, -to_player.z)
+			var fwd := to_player / maxf(dist, 0.001)
+			if _attack_pattern == 1 and is_on_floor():
+				velocity.y = 5.2
+				velocity.x = fwd.x * 6.8
+				velocity.z = fwd.z * 6.8
+			elif _attack_pattern == 2 and is_on_floor():
+				velocity.y = 3.8
 	else:
 		var to_wp := _wander_target - global_position
 		to_wp.y = 0.0
@@ -424,23 +578,87 @@ func _physics_process(delta: float) -> void:
 
 func _animate(delta: float, horiz_speed: float) -> void:
 	_idle_time += delta
-	var moving := horiz_speed > 0.35
-	if moving:
-		_anim_time += delta * lerpf(8.0, 13.0, clampf(horiz_speed / chase_speed, 0.0, 1.0))
-		var swing := 0.55
-		_leg_fl.rotation.x = sin(_anim_time) * swing
-		_leg_br.rotation.x = sin(_anim_time + 0.15) * swing
-		_leg_fr.rotation.x = sin(_anim_time + PI) * swing
-		_leg_bl.rotation.x = sin(_anim_time + PI + 0.15) * swing
-		_body_pivot.position.y = 0.46 + absf(sin(_anim_time)) * 0.07
-		_tail_pivot.rotation.y = sin(_anim_time * 0.8) * 0.32
+	var d_yaw := angle_difference(_prev_facing, _visual.rotation.y) / maxf(delta, 0.001)
+	_turn_rate = lerpf(_turn_rate, clampf(d_yaw, -6.0, 6.0), clampf(10.0 * delta, 0.0, 1.0))
+	_prev_facing = _visual.rotation.y
+
+	var speed_ratio := clampf(horiz_speed / maxf(chase_speed, 0.1), 0.0, 1.0)
+	var moving := horiz_speed > 0.25
+	var tail_target_y := 0.0
+
+	if not is_on_floor() and not _is_remote_puppet:
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.48, 10.0 * delta)
+		_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, clampf(-velocity.y * 0.055, -0.35, 0.35), 10.0 * delta)
+		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, -0.75, 10.0 * delta)
+		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, -0.65, 10.0 * delta)
+		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.72, 10.0 * delta)
+		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.62, 10.0 * delta)
+		tail_target_y = sin(_idle_time * 7.5) * 0.16
+	elif moving:
+		var is_gallop := speed_ratio > 0.68
+		var cycle_speed := lerpf(5.8, 15.2, speed_ratio)
+		_anim_time += delta * cycle_speed
+		if is_gallop:
+			# Bounding predator chase gallop!
+			var swing := lerpf(0.58, 0.88, speed_ratio)
+			_leg_fl.rotation.x = sin(_anim_time) * swing
+			_leg_fr.rotation.x = sin(_anim_time + 0.38) * swing
+			_leg_bl.rotation.x = sin(_anim_time + PI) * swing * 1.05
+			_leg_br.rotation.x = sin(_anim_time + PI + 0.38) * swing * 1.05
+			var bound := maxf(0.0, sin(_anim_time + 0.2))
+			_body_pivot.position.y = 0.44 + bound * 0.14
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, cos(_anim_time) * 0.14 - 0.06, 12.0 * delta)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -cos(_anim_time) * 0.08 + 0.05, 12.0 * delta)
+		else:
+			# Prowling 4-beat patrol walk / trot
+			var swing := lerpf(0.28, 0.56, speed_ratio)
+			_leg_fl.rotation.x = sin(_anim_time) * swing
+			_leg_br.rotation.x = sin(_anim_time + PI * 0.55) * swing
+			_leg_fr.rotation.x = sin(_anim_time + PI) * swing
+			_leg_bl.rotation.x = sin(_anim_time + PI * 1.55) * swing
+			_body_pivot.position.y = 0.45 + absf(sin(_anim_time)) * 0.065
+			_body_pivot.rotation.x = lerpf(_body_pivot.rotation.x, sin(_anim_time * 2.0) * 0.04, 10.0 * delta)
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, -sin(_anim_time * 2.0) * 0.03, 10.0 * delta)
+		# Lean into turns!
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, clampf(-_turn_rate * 0.065, -0.26, 0.26), 10.0 * delta)
+		tail_target_y = sin(_anim_time * 0.9) * lerpf(0.24, 0.38, speed_ratio) - _turn_rate * 0.12
+		_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, lerpf(0.24, 0.06, speed_ratio) + sin(_anim_time) * 0.08, 8.0 * delta)
 	else:
-		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.46 + sin(_idle_time * 2.2) * 0.015, 8.0 * delta)
+		# Living alert idle with subtle breathing & head scanning
+		var breath := sin(_idle_time * 2.3)
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.46 + breath * 0.016, 8.0 * delta)
+		_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 8.0 * delta)
+		if not _attacking:
+			_head_pivot.rotation.x = lerpf(_head_pivot.rotation.x, sin(_idle_time * 1.4) * 0.04, 6.0 * delta)
+			_head_pivot.rotation.z = lerpf(_head_pivot.rotation.z, sin(_idle_time * 0.85) * 0.05, 6.0 * delta)
 		_leg_fl.rotation.x = lerpf(_leg_fl.rotation.x, 0.0, 10.0 * delta)
 		_leg_fr.rotation.x = lerpf(_leg_fr.rotation.x, 0.0, 10.0 * delta)
 		_leg_bl.rotation.x = lerpf(_leg_bl.rotation.x, 0.0, 10.0 * delta)
 		_leg_br.rotation.x = lerpf(_leg_br.rotation.x, 0.0, 10.0 * delta)
-		_tail_pivot.rotation.y = sin(_idle_time * 2.4) * 0.22
+		tail_target_y = sin(_idle_time * 2.6) * 0.28
+		_tail_pivot.rotation.x = lerpf(_tail_pivot.rotation.x, 0.32 + breath * 0.04, 6.0 * delta)
+
+	# Spring-damped secondary tail physics
+	var tail_force := (tail_target_y - _tail_spring_y) * 52.0 - _tail_vel_y * 8.5
+	_tail_vel_y += tail_force * delta
+	_tail_spring_y = clampf(_tail_spring_y + _tail_vel_y * delta, -0.85, 0.85)
+	_tail_pivot.rotation.y = _tail_spring_y
+
+	# Expressive ears: pin back aggressively during chase/attack, twitch alertly when idle
+	if _ear_l and _ear_r:
+		var pin_back := -0.34 if (_attacking or speed_ratio > 0.65) else 0.0
+		var twitch := pow(maxf(0.0, sin(_idle_time * 1.9 + sin(_idle_time * 0.6) * 2.5)), 16.0) * 0.16
+		_ear_l.rotation.x = lerpf(_ear_l.rotation.x, _ear_l_base_rot.x + pin_back, 10.0 * delta)
+		_ear_r.rotation.x = lerpf(_ear_r.rotation.x, _ear_r_base_rot.x + pin_back, 10.0 * delta)
+		_ear_l.rotation.z = lerpf(_ear_l.rotation.z, _ear_l_base_rot.z + twitch, 12.0 * delta)
+		_ear_r.rotation.z = lerpf(_ear_r.rotation.z, _ear_r_base_rot.z - twitch * 0.5, 12.0 * delta)
+
+	# Directional hit flinch overlay
+	if _flinch_timer > 0.0:
+		_flinch_timer = maxf(0.0, _flinch_timer - delta)
+		var f_env := sin((_flinch_timer / 0.26) * PI)
+		_body_pivot.rotation.z += _flinch_side * 0.22 * f_env
+		_head_pivot.rotation.x += 0.18 * f_env
 
 
 func _animate_attack(delta: float) -> void:
@@ -452,33 +670,118 @@ func _animate_attack(delta: float) -> void:
 		return
 
 	_attack_timer += delta
+	if _attack_pattern == 2:
+		# Boss 360° Sif Cyclone Cleave!
+		var duration := 0.92
+		var t := clampf(_attack_timer / duration, 0.0, 1.0)
+		if t < 0.34:
+			var w := t / 0.34
+			var ew := w * w
+			_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.30, 14.0 * delta)
+			_body_pivot.rotation.y = lerpf(0.0, -0.92, ew)
+			_body_pivot.rotation.x = lerpf(0.0, -0.24, ew)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(0.16, -0.62, 0.28) * ew
+			_slash_arc.visible = false
+		elif t < 0.76:
+			var s := (t - 0.34) / 0.42
+			var es := 1.0 - pow(1.0 - s, 2.5)
+			_body_pivot.rotation.y = lerpf(-0.92, TAU - 0.92, es)
+			_body_pivot.rotation.z = sin(s * PI) * 0.26
+			_sword_pivot.rotation = _base_sword_rot + Vector3(0.0, 0.52, -0.08)
+			_slash_arc.visible = true
+			_slash_arc.rotation = Vector3(0.0, es * TAU, 0.08)
+			_slash_arc.scale = Vector3.ONE * lerpf(1.15, 1.52, sin(s * PI))
+			if _slash_mat:
+				_slash_mat.albedo_color = Color(1.0, 0.32, 0.18, (1.0 - s) * 0.88)
+			if not _dealt_damage_this_swing:
+				_check_enemy_hit_player()
+		else:
+			var r := (t - 0.76) / 0.24
+			var er := r * r * (3.0 - 2.0 * r)
+			_body_pivot.rotation.y = lerpf(-0.92, 0.0, er)
+			_body_pivot.rotation.z = lerpf(_body_pivot.rotation.z, 0.0, 12.0 * delta)
+			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 10.0 * delta)
+			_slash_arc.visible = false
+		if t >= 1.0:
+			_attacking = false
+			_attack_timer = 0.0
+		return
+
+	if _attack_pattern == 1:
+		# Leaping Overhead Fang-Slam!
+		var duration := 0.78
+		var t := clampf(_attack_timer / duration, 0.0, 1.0)
+		if t < 0.36:
+			var w := t / 0.36
+			var ew := w * w
+			_body_pivot.rotation.x = lerpf(0.0, -0.36, ew)
+			_body_pivot.rotation.y = lerpf(0.0, 0.38, ew)
+			_head_pivot.rotation.x = lerpf(0.0, 0.32, ew)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(-0.35, 0.42, 0.48) * ew
+			_slash_arc.visible = false
+		elif t < 0.66:
+			var s := (t - 0.36) / 0.30
+			var es := 1.0 - pow(1.0 - s, 3.0)
+			_body_pivot.rotation.x = lerpf(-0.36, 0.42, es)
+			_body_pivot.rotation.y = lerpf(0.38, -0.68, es)
+			_head_pivot.rotation.x = lerpf(0.32, -0.35, es)
+			_sword_pivot.rotation = _base_sword_rot + Vector3(lerpf(-0.35, 0.45, es), lerpf(0.42, -0.78, es), lerpf(0.48, -0.35, es))
+			_slash_arc.visible = true
+			_slash_arc.rotation = Vector3(0.45, lerpf(0.7, -0.8, es), 0.35)
+			_slash_arc.scale = Vector3.ONE * lerpf(0.95, 1.25, es)
+			if _slash_mat:
+				_slash_mat.albedo_color = Color(1.0, 0.36, 0.24, (1.0 - s) * 0.82)
+			if not _dealt_damage_this_swing:
+				_check_enemy_hit_player()
+		else:
+			var r := (t - 0.66) / 0.34
+			var er := r * r * (3.0 - 2.0 * r)
+			_body_pivot.rotation.x = lerpf(0.42, 0.0, er)
+			_body_pivot.rotation.y = lerpf(-0.68, 0.0, er)
+			_head_pivot.rotation.x = lerpf(-0.35, 0.0, er)
+			_sword_pivot.rotation = _sword_pivot.rotation.lerp(_base_sword_rot, 10.0 * delta)
+			_slash_arc.visible = false
+		if t >= 1.0:
+			_attacking = false
+			_attack_timer = 0.0
+		return
+
+	# Pattern 0: Coiled Telegraphed Horizontal Cleave with shoulder whip & follow-through
 	var duration := 0.72
 	var t := clampf(_attack_timer / duration, 0.0, 1.0)
 	if t < 0.38:
 		var w := t / 0.38
 		var ease_w := w * w
-		_body_pivot.rotation.y = lerpf(0.0, -0.58, ease_w)
-		_head_pivot.rotation.y = lerpf(0.0, -0.60, ease_w)
-		_sword_pivot.rotation = _base_sword_rot + Vector3(0.08, -0.45, 0.16) * ease_w
+		_body_pivot.position.y = lerpf(_body_pivot.position.y, 0.36, 14.0 * delta)
+		_body_pivot.rotation.y = lerpf(0.0, -0.72, ease_w)
+		_body_pivot.rotation.x = lerpf(0.0, -0.16, ease_w)
+		_body_pivot.rotation.z = lerpf(0.0, -0.14, ease_w)
+		_head_pivot.rotation.y = lerpf(0.0, -0.68, ease_w)
+		_sword_pivot.rotation = _base_sword_rot + Vector3(0.10, -0.55, 0.20) * ease_w
 		_slash_arc.visible = false
 	elif t < 0.65:
 		var s := (t - 0.38) / 0.27
 		var ease_s := 1.0 - pow(1.0 - s, 3.0)
-		_body_pivot.rotation.y = lerpf(-0.58, 1.02, ease_s)
-		_head_pivot.rotation.y = lerpf(-0.60, 0.85, ease_s)
-		_sword_pivot.rotation = _base_sword_rot + Vector3(-0.04, lerpf(-0.45, 0.85, ease_s), lerpf(0.16, -0.06, ease_s))
+		_body_pivot.rotation.y = lerpf(-0.72, 1.12, ease_s)
+		_body_pivot.rotation.x = lerpf(-0.16, 0.14, ease_s)
+		_body_pivot.rotation.z = lerpf(-0.14, 0.18, ease_s)
+		_head_pivot.rotation.y = lerpf(-0.68, 0.92, ease_s)
+		_sword_pivot.rotation = _base_sword_rot + Vector3(-0.06, lerpf(-0.55, 0.95, ease_s), lerpf(0.20, -0.10, ease_s))
 		_slash_arc.visible = true
-		_slash_arc.rotation = Vector3(0.0, lerpf(-0.9, 0.9, ease_s), 0.1)
+		_slash_arc.rotation = Vector3(0.0, lerpf(-1.0, 1.0, ease_s), 0.14)
+		_slash_arc.scale = Vector3.ONE * lerpf(0.92, 1.16, sin(s * PI))
 		if _slash_mat:
-			_slash_mat.albedo_color.a = (1.0 - s) * 0.72
+			_slash_mat.albedo_color = Color(1.0, 0.28, 0.24, (1.0 - s) * 0.78)
 		if not _dealt_damage_this_swing:
 			_check_enemy_hit_player()
 	else:
 		var r := (t - 0.65) / 0.35
 		var ease_r := r * r * (3.0 - 2.0 * r)
-		_body_pivot.rotation.y = lerpf(1.02, 0.0, ease_r)
-		_head_pivot.rotation.y = lerpf(0.85, 0.0, ease_r)
-		_sword_pivot.rotation = _base_sword_rot + Vector3(-0.04, 0.85, -0.06) * (1.0 - ease_r)
+		_body_pivot.rotation.y = lerpf(1.12, 0.0, ease_r)
+		_body_pivot.rotation.x = lerpf(0.14, 0.0, ease_r)
+		_body_pivot.rotation.z = lerpf(0.18, 0.0, ease_r)
+		_head_pivot.rotation.y = lerpf(0.92, 0.0, ease_r)
+		_sword_pivot.rotation = _base_sword_rot + Vector3(-0.06, 0.95, -0.10) * (1.0 - ease_r)
 		_slash_arc.visible = false
 
 	if t >= 1.0:

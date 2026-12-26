@@ -15,8 +15,10 @@ var _flame_inner: MeshInstance3D = null
 var _fire_light: OmniLight3D = null
 var _ember_particles: GPUParticles3D = null
 var _seal_ring: MeshInstance3D = null
+var _sword_root: Node3D = null
 var _flicker_time: float = 0.0
 var _unlock_flash: float = 0.0
+var _ignite_flare: float = 0.0
 
 
 func _ready() -> void:
@@ -83,6 +85,7 @@ func _build_visuals() -> void:
 	var sword_root := Node3D.new()
 	sword_root.position = Vector3(0.0, 0.30, 0.0)
 	sword_root.rotation = Vector3(0.12, 0.4, -0.10)
+	_sword_root = sword_root
 	add_child(sword_root)
 
 	var blade := MeshInstance3D.new()
@@ -221,19 +224,38 @@ func _process(delta: float) -> void:
 	_flicker_time += delta
 	if _unlock_flash > 0.0:
 		_unlock_flash = maxf(0.0, _unlock_flash - delta)
+	if _ignite_flare > 0.0:
+		_ignite_flare = maxf(0.0, _ignite_flare - delta)
 	if _seal_ring and _seal_ring.visible:
-		_seal_ring.rotation.y += delta * 1.1
-		_seal_ring.position.y = 0.72 + sin(_flicker_time * 2.4) * 0.08
+		_seal_ring.rotation.y += delta * 1.4
+		_seal_ring.rotation.x = sin(_flicker_time * 1.9) * 0.16
+		_seal_ring.position.y = 0.72 + sin(_flicker_time * 2.6) * 0.10
+		var sp := 1.0 + 0.06 * sin(_flicker_time * 4.2)
+		_seal_ring.scale = Vector3(sp, sp, sp)
+	if _sword_root:
+		var tremor := _ignite_flare * 0.06 * sin(_flicker_time * 48.0)
+		_sword_root.rotation = Vector3(0.12 + tremor, 0.4, -0.10 - tremor * 0.8)
 	if lit:
-		var f := 0.88 + 0.12 * sin(_flicker_time * 13.5) + 0.08 * sin(_flicker_time * 23.0)
+		var f := 0.88 + 0.14 * sin(_flicker_time * 12.5) + 0.09 * sin(_flicker_time * 21.3)
+		var sway_x := sin(_flicker_time * 6.4) * 0.08 + cos(_flicker_time * 10.7) * 0.04
+		var sway_z := cos(_flicker_time * 5.8) * 0.08 + sin(_flicker_time * 9.3) * 0.04
+		var flare_boost := 1.0 + sin(clampf(_ignite_flare / 0.85, 0.0, 1.0) * PI) * 1.15
 		if _flame_outer:
-			_flame_outer.scale = Vector3(0.95 + 0.08 * sin(_flicker_time * 11.0), f, 0.95 + 0.08 * cos(_flicker_time * 10.0))
-			_flame_outer.rotation.y += delta * 1.6
+			_flame_outer.scale = Vector3(
+				(0.94 + 0.10 * sin(_flicker_time * 11.0)) * (1.0 + _ignite_flare * 0.45),
+				f * flare_boost,
+				(0.94 + 0.10 * cos(_flicker_time * 9.8)) * (1.0 + _ignite_flare * 0.45)
+			)
+			_flame_outer.rotation = Vector3(sway_x, _flame_outer.rotation.y + delta * 1.8, sway_z)
 		if _flame_inner:
-			_flame_inner.scale = Vector3(1.0, 0.85 + 0.22 * sin(_flicker_time * 19.0), 1.0)
-			_flame_inner.rotation.y -= delta * 2.2
+			_flame_inner.scale = Vector3(
+				0.96 + 0.08 * cos(_flicker_time * 14.0),
+				(0.86 + 0.24 * sin(_flicker_time * 18.5)) * flare_boost,
+				0.96 + 0.08 * sin(_flicker_time * 13.0)
+			)
+			_flame_inner.rotation = Vector3(-sway_x * 1.2, _flame_inner.rotation.y - delta * 2.6, -sway_z * 1.2)
 		if _fire_light:
-			_fire_light.light_energy = 3.2 * f + _unlock_flash * 3.0
+			_fire_light.light_energy = 3.2 * f * (1.0 + _ignite_flare * 0.9) + _unlock_flash * 3.0
 	elif _unlock_flash > 0.0 and _fire_light:
 		_fire_light.light_energy = _unlock_flash * 4.5
 	elif _fire_light:
@@ -261,6 +283,24 @@ func is_lit() -> bool:
 	return lit
 
 
+func force_unlock_visual() -> void:
+	if unlocked:
+		return
+	unlocked = true
+	_unlock_flash = 1.4
+	_apply_state_visuals()
+
+
+func force_light_visual() -> void:
+	if lit:
+		return
+	unlocked = true
+	lit = true
+	_unlock_flash = 1.1
+	_ignite_flare = 0.85
+	_apply_state_visuals()
+
+
 func unlock_bonfire() -> bool:
 	if unlocked:
 		return false
@@ -276,6 +316,7 @@ func light_bonfire() -> bool:
 		return false
 	lit = true
 	_unlock_flash = 1.1
+	_ignite_flare = 0.85
 	_apply_state_visuals()
 	bonfire_state_changed.emit(self)
 	return true

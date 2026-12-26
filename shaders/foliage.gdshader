@@ -32,8 +32,15 @@ void fragment() {
 		? mix(shadow_color, base_color, shade * 2.0)
 		: mix(base_color, sun_color, (shade - 0.5) * 2.0);
 
+	// Stylized low-poly flat facet shading on every foliage puff cluster!
+	vec3 flat_n = normalize(cross(dFdy(VERTEX), dFdx(VERTEX)));
+	if (dot(flat_n, NORMAL) < 0.0) {
+		flat_n = -flat_n;
+	}
+	NORMAL = normalize(mix(NORMAL, flat_n, 0.82));
+
 	ALBEDO = col;
-	ROUGHNESS = mix(0.92, 0.76, shade);
-	SPECULAR = 0.16;
+	ROUGHNESS = mix(0.90, 0.72, shade);
+	SPECULAR = 0.20;
 	BACKLIGHT = sun_color * translucency * shade;
 }
